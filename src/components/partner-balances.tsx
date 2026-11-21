@@ -191,10 +191,103 @@ function DepositDialog({
   );
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  pending: "🟡 Aguardando confirmação",
+  approved: "🟢 Confirmado",
+  disputed: "🔴 Contestado",
+};
+
+function PartnerHistoryDialog({
+  partner,
+  onOpenChange,
+}: {
+  partner: PartnerBalance | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["partner-history", partner?.partner_id],
+    enabled: !!partner,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase
+        .from("partner_withdrawals")
+        .select("*, units ( name )")
+        .eq("partner_id", partner!.partner_id)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      const ids = [...new Set((rows ?? []).map((r) => r.created_by))];
+      const names: Record<string, string> = {};
+      if (ids.length) {
+        const { data: profs } = await supabase.from("profiles").select("id, full_name").in("id", ids);
+        for (const pr of profs ?? []) names[pr.id] = pr.full_name;
+      }
+      return (rows ?? []).map((r) => ({ ...r, creator: names[r.created_by] ?? "—" }));
+    },
+  });
+
+  async function openReceipt(path: string) {
+    const url = await getReceiptUrl(path);
+    if (url) window.open(url, "_blank", "noopener");
+    else toast.error("Não foi possível abrir o comprovante");
+  }
+
+  return (
+    <Dialog open={partner !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Histórico de retiradas</DialogTitle>
+          <DialogDescription>{partner?.full_name}: de onde veio cada valor.</DialogDescription>
+        </DialogHeader>
+        {isLoading ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : (data ?? []).length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhuma retirada registrada.</p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {(data ?? []).map((w) => (
+              <li key={w.id} className="py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{w.units?.name ?? "Unidade"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Entregue por {w.creator} · {w.source === "drawer" ? "Gaveta" : "Cofre"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(w.created_at).toLocaleString("pt-BR")}
+                    </p>
+                    <p className="mt-0.5 text-xs">{STATUS_LABEL[w.status] ?? w.status}</p>
+                    {w.note ? <p className="mt-0.5 text-xs text-muted-foreground">{w.note}</p> : null}
+                    {w.photo_url ? (
+                      <button
+                        type="button"
+                        className="mt-1 flex items-center gap-1 text-xs text-primary underline"
+                        onClick={() => void openReceipt(w.photo_url!)}
+                      >
+                        <ImageIcon className="size-3.5" />
+                        Ver comprovante
+                      </button>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-primary">
+                    {formatBRL(Number(w.amount))}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PartnerBalances() {
   const { data: balances, isLoading, isError, error } = usePartnerBalances();
   const { data: deposits } = useRecentDeposits();
   const [selected, setSelected] = useState<PartnerBalance | null>(null);
+  const [historyOf, setHistoryOf] = useState<PartnerBalance | null>(null);
 
   const rows = balances ?? [];
   const totalHeld = rows.reduce((s, p) => s + p.held, 0);
@@ -278,6 +371,13 @@ export function PartnerBalances() {
                 >
                   {p.held <= 0 ? "Nada em posse para depositar" : "Registrar depósito no banco"}
                 </Button>
+                <Button
+                  variant="outline"
+                  className="mt-2 h-11 w-full"
+                  onClick={() => setHistoryOf(p)}
+                >
+                  Ver histórico de retiradas
+                </Button>
               </div>
             ))}
           </div>
@@ -321,6 +421,7 @@ export function PartnerBalances() {
         )}
       </section>
 
+      <PartnerHistoryDialog partner={historyOf} onOpenChange={(o) => !o && setHistoryOf(null)} />
       <DepositDialog
         partner={selected}
         onOpenChange={(open) => (open ? null : setSelected(null))}
