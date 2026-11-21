@@ -15,6 +15,13 @@
       "when": 1795299736238,
       "tag": "0001_restore_units_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795300330998,
+      "tag": "0002_grant_is_approved_to_authenticated",
+      "breakpoints": true
     }
   ]
 }
