@@ -22,6 +22,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -41,27 +42,28 @@ export type Database = {
       cancelled_openings: {
         Row: {
           cancelled_by: string
-          counts_snapshot: Json
+          counts_snapshot: NonNullable<Json>
           created_at: string
           id: string
           reason: string
-          shift_snapshot: Json
+          shift_snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           cancelled_by: string
-          counts_snapshot?: Json
+          counts_snapshot?: NonNullable<Json>
           created_at?: string
           id?: string
           reason: string
-          shift_snapshot: Json
+          shift_snapshot: NonNullable<Json>
         }
         Update: {
           cancelled_by?: string
-          counts_snapshot?: Json
+          counts_snapshot?: NonNullable<Json>
           created_at?: string
           id?: string
           reason?: string
-          shift_snapshot?: Json
+          shift_snapshot?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -87,6 +89,7 @@ export type Database = {
           shift_id: string
           total_calculated: number
         }
+        ComputedFields: never
         Insert: {
           coins_005?: number
           coins_010?: number
@@ -145,21 +148,22 @@ export type Database = {
           deleted_by: string
           id: string
           reason: string
-          transaction_snapshot: Json
+          transaction_snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_by: string
           id?: string
           reason: string
-          transaction_snapshot: Json
+          transaction_snapshot: NonNullable<Json>
         }
         Update: {
           created_at?: string
           deleted_by?: string
           id?: string
           reason?: string
-          transaction_snapshot?: Json
+          transaction_snapshot?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -173,6 +177,7 @@ export type Database = {
           partner_id: string
           photo_url: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -212,6 +217,7 @@ export type Database = {
           unit_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -277,6 +283,7 @@ export type Database = {
           unit_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -320,6 +327,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -362,6 +370,7 @@ export type Database = {
           unit_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actual_opening_total?: number
           closed_at?: string | null
@@ -423,9 +432,10 @@ export type Database = {
           requested_by: string
           status: string
           transaction_id: string
-          transaction_snapshot: Json
+          transaction_snapshot: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -438,7 +448,7 @@ export type Database = {
           requested_by: string
           status?: string
           transaction_id: string
-          transaction_snapshot: Json
+          transaction_snapshot: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -453,7 +463,7 @@ export type Database = {
           requested_by?: string
           status?: string
           transaction_id?: string
-          transaction_snapshot?: Json
+          transaction_snapshot?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -487,6 +497,7 @@ export type Database = {
           unit_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           category: Database["public"]["Enums"]["transaction_category"]
@@ -557,6 +568,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -576,6 +588,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -624,7 +637,7 @@ export type Database = {
         }
         Returns: string
       }
-      current_unit_id: { Args: never; Returns: string }
+      current_unit_id: { Args: Record<PropertyKey, never>; Returns: string }
       decide_transaction_change_request: {
         Args: { _approve: boolean; _request_id: string }
         Returns: undefined
@@ -642,7 +655,7 @@ export type Database = {
       }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
       list_partners: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           full_name: string
           id: string
@@ -650,7 +663,7 @@ export type Database = {
         }[]
       }
       list_transaction_change_requests: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           action: string
           created_at: string
@@ -663,7 +676,7 @@ export type Database = {
           requested_by: string
           status: string
           transaction_id: string
-          transaction_snapshot: Json
+          transaction_snapshot: NonNullable<Json>
           updated_at: string
         }[]
         SetofOptions: {
@@ -682,7 +695,7 @@ export type Database = {
         Returns: string
       }
       partner_cash_balances: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           full_name: string
           held: number
