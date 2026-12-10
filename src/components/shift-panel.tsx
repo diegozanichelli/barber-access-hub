@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
+  CheckCircle2,
   ArrowDownCircle,
   ArrowUpCircle,
   HandCoins,
@@ -34,6 +35,7 @@ import {
   receiveHandoverOnServer,
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
+import { closingPendencies } from "@/lib/closing-checklist";
 
 import { getReceiptUrl } from "@/lib/transactions";
 
@@ -142,6 +144,11 @@ export function ShiftPanel({ userId, unitId }: Props) {
         ? computeRunningCash(openShift.actual_opening_total, transactions ?? [], withdrawals ?? [])
         : 0,
     [openShift, transactions, withdrawals],
+  );
+
+  const pendencies = useMemo(
+    () => closingPendencies(transactions ?? [], withdrawals ?? []),
+    [transactions, withdrawals],
   );
 
   function invalidateShift() {
@@ -456,8 +463,38 @@ export function ShiftPanel({ userId, unitId }: Props) {
                 }}
               >
                 <LockKeyhole className="size-4" />
-                {confirmClose ? "Confirmar: fechar o caixa agora" : "Fechar Caixa"}
+                {confirmClose
+                  ? pendencies.length > 0
+                    ? "Fechar o caixa mesmo com pendências"
+                    : "Confirmar: fechar o caixa agora"
+                  : "Fechar Caixa"}
               </Button>
+              {confirmClose ? (
+                pendencies.length > 0 ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm"
+                  >
+                    <p className="flex items-center gap-2 font-semibold text-destructive">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                      Antes de fechar, confira as pendências deste turno:
+                    </p>
+                    <ul className="mt-2 list-disc space-y-1 pl-6">
+                      {pendencies.map((p) => (
+                        <li key={p.key}>{p.label}</li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Você ainda pode fechar, mas a Auditoria verá essas pendências.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="flex items-center gap-2 rounded-lg border border-border p-3 text-sm">
+                    <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden />
+                    Nenhuma pendência neste turno: comprovantes e retiradas em dia.
+                  </p>
+                )
+              ) : null}
               {confirmClose ? (
                 <p className="-mt-1 text-xs text-muted-foreground">
                   Depois de fechar não é possível registrar mais lançamentos neste turno.{" "}
