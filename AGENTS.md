@@ -8,3 +8,9 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Expense category is stored as a `[Category] ` prefix in `transactions.description` (see `src/lib/expense-categories.ts`); always read it with `splitExpenseDescription`. Why: schema migrations are disabled for this project, so no dedicated column exists.
+- Monthly DRE numbers come only from `src/lib/dre.ts` (`buildDreRows`), shared by screen, PDF and Excel. Why: the three outputs must never disagree.
+- PDF/Excel libraries (`jspdf`, `write-excel-file`, `read-excel-file`) are loaded with dynamic `import()` inside handlers only. Why: they are browser-only and heavy; a static import breaks SSR and bloats every page.
+- Report periods and day grouping use Manaus time (UTC-4), never the browser's or UTC. Why: evening sales otherwise fall on the next day.

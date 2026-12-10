@@ -25,6 +25,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/cash";
 import { friendlyError } from "@/lib/errors";
 import {
+  EXPENSE_CATEGORIES,
+  withExpenseCategory,
+  type ExpenseCategory,
+} from "@/lib/expense-categories";
+import {
   CHANGE_METHODS,
   INCOME_CATEGORIES,
   PAYMENT_METHODS,
@@ -77,6 +82,7 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
   const [payments, setPayments] = useState<PaymentRow[]>([newRow()]);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory | "">("");
   const [file, setFile] = useState<File | null>(null);
 
   const [cashReceived, setCashReceived] = useState("");
@@ -138,6 +144,7 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
     setPayments([newRow()]);
     setAmount("");
     setDescription("");
+    setExpenseCategory("");
     setFile(null);
     setCashReceived("");
     setChangeMethod("Dinheiro");
@@ -299,7 +306,11 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
         return parsed.data.amount;
       }
 
-      const parsed = expenseSchema.safeParse({ amount: expenseValue, description });
+      const parsed = expenseSchema.safeParse({
+        category: expenseCategory,
+        amount: expenseValue,
+        description,
+      });
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       if (!file) throw new Error("A foto da nota fiscal é obrigatória para toda despesa.");
 
@@ -311,7 +322,7 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
         transaction_type: "expense",
         category: "Despesa",
         amount: parsed.data.amount,
-        description: parsed.data.description,
+        description: withExpenseCategory(parsed.data.category, parsed.data.description),
         photo_url: photoPath,
       });
       if (insertError) throw insertError;
@@ -750,6 +761,30 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
                   </p>
                 ) : null}
               </div>
+
+              {isExpense ? (
+                <div className="space-y-2">
+                  <Label id="tx-expense-category">Categoria da despesa</Label>
+                  <div
+                    role="group"
+                    aria-labelledby="tx-expense-category"
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    {EXPENSE_CATEGORIES.map((category) => (
+                      <Button
+                        key={category}
+                        type="button"
+                        variant={expenseCategory === category ? "default" : "outline"}
+                        aria-pressed={expenseCategory === category}
+                        className="h-auto min-h-11 whitespace-normal px-2 py-2 text-xs leading-tight"
+                        onClick={() => setExpenseCategory(category)}
+                      >
+                        {category}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="space-y-2">
                 <Label htmlFor="tx-description">

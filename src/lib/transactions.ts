@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { EXPENSE_CATEGORIES } from "./expense-categories";
 
 export const INCOME_CATEGORIES = [
   "Bebida",
@@ -125,6 +126,9 @@ export function allocateComandaRows(
 }
 
 export const expenseSchema = z.object({
+  category: z.enum(EXPENSE_CATEGORIES, {
+    errorMap: () => ({ message: "Escolha a categoria da despesa" }),
+  }),
   amount: z.number().positive("Informe um valor maior que zero").max(1_000_000),
   description: z.string().trim().min(3, "Descreva o que foi comprado").max(500),
 });
