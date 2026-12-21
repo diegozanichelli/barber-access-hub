@@ -269,6 +269,13 @@ export const resetUserPassword = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
       password: data.password,
     });
-    if (error) throw error;
+    if (error) {
+      const weak = error.code === "weak_password" || /weak|easy to guess/i.test(error.message);
+      throw new Error(
+        weak
+          ? "Essa senha é muito fácil de adivinhar ou já apareceu em vazamentos. Escolha outra, misturando letras, números e símbolos."
+          : "Não foi possível redefinir a senha. Tente novamente.",
+      );
+    }
     return { ok: true };
   });
