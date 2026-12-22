@@ -35,6 +35,5 @@ type InvestigationDatabase = Omit<Database, "public"> & {
 
 /** Reuses the caller's session and permissions without changing the client. */
 export function investigationTable(client: SupabaseClient<Database>) {
-  return (client as unknown as SupabaseClient<InvestigationDatabase>)
-    .from("shift_investigations");
+  return (client as unknown as SupabaseClient<InvestigationDatabase>).from("shift_investigations");
 }
