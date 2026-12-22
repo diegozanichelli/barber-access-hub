@@ -35,7 +35,7 @@ import {
   receiveHandoverOnServer,
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
-import { AUTO_INVESTIGATION_TOLERANCE } from "@/lib/shift-investigation";
+import { deservesInvestigation } from "@/lib/shift-investigation";
 import { autoInvestigateShift } from "@/lib/shift-investigation.functions";
 import { closingPendencies } from "@/lib/closing-checklist";
 
@@ -220,7 +220,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
       };
     },
     onSuccess: ({ shiftId, total, expectedClosing, diff }) => {
-      if (Math.abs(diff) > AUTO_INVESTIGATION_TOLERANCE + 1e-9) requestInvestigation(shiftId);
+      if (deservesInvestigation(diff)) requestInvestigation(shiftId);
       finishCount("closing");
       setCalcMode(null);
       setConfirmClose(false);
