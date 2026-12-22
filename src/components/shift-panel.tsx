@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
+  CheckCircle2,
   ArrowDownCircle,
   ArrowUpCircle,
   HandCoins,
@@ -34,6 +35,9 @@ import {
   receiveHandoverOnServer,
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
+import { AUTO_INVESTIGATION_TOLERANCE } from "@/lib/shift-investigation";
+import { autoInvestigateShift } from "@/lib/shift-investigation.functions";
+import { closingPendencies } from "@/lib/closing-checklist";
 
 import { getReceiptUrl } from "@/lib/transactions";
 
@@ -58,6 +62,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
   const closeShiftCompatibility = useServerFn(closeShiftOnServer);
   const receiveHandoverCompatibility = useServerFn(receiveHandoverOnServer);
   const checkDivergence = useServerFn(checkCountDivergence);
+  const autoInvestigate = useServerFn(autoInvestigateShift);
   const [calcMode, setCalcMode] = useState<CalcMode>(null);
   const [txType, setTxType] = useState<TransactionDialogType>(null);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
@@ -144,6 +149,17 @@ export function ShiftPanel({ userId, unitId }: Props) {
     [openShift, transactions, withdrawals],
   );
 
+  const pendencies = useMemo(
+    () => closingPendencies(transactions ?? [], withdrawals ?? []),
+    [transactions, withdrawals],
+  );
+
+  // Não espera nem mostra erro: a análise é da Auditoria e não pode atrapalhar
+  // quem opera o caixa. O que falhar aqui é refeito pelo painel do Auditor.
+  function requestInvestigation(shiftId: string) {
+    void autoInvestigate({ data: { shiftId } }).catch(() => undefined);
+  }
+
   function invalidateShift() {
     void queryClient.invalidateQueries({ queryKey: ["unit-shifts"] });
     void queryClient.invalidateQueries({ queryKey: ["shift-transactions"] });
@@ -197,12 +213,14 @@ export function ShiftPanel({ userId, unitId }: Props) {
         },
       });
       return {
+        shiftId: openShift.id,
         total: Number(result.total ?? payload.total),
         expectedClosing: Number(result.expected),
         diff: Number(result.difference ?? 0),
       };
     },
-    onSuccess: ({ total, expectedClosing, diff }) => {
+    onSuccess: ({ shiftId, total, expectedClosing, diff }) => {
+      if (Math.abs(diff) > AUTO_INVESTIGATION_TOLERANCE + 1e-9) requestInvestigation(shiftId);
       finishCount("closing");
       setCalcMode(null);
       setConfirmClose(false);
@@ -236,12 +254,14 @@ export function ShiftPanel({ userId, unitId }: Props) {
         },
       });
       return {
+        shiftId: pendingShift.id,
         total: Number(result.total ?? payload.total),
         matches: Boolean(result.matches),
         expected: Number(result.expected),
       };
     },
-    onSuccess: ({ total, matches, expected }) => {
+    onSuccess: ({ shiftId, total, matches, expected }) => {
+      if (!matches) requestInvestigation(shiftId);
       finishCount("handover");
       setCalcMode(null);
       setLastResult({ label: "Turno recebido com", total });
@@ -437,17 +457,11 @@ export function ShiftPanel({ userId, unitId }: Props) {
               <Button
                 variant="secondary"
                 className="h-14 w-full text-base"
-                disabled={safeBalance <= 0}
                 onClick={() => setWithdrawalOpen(true)}
               >
                 <HandCoins className="size-5" />
                 Retirada de Sócio
               </Button>
-              {safeBalance <= 0 ? (
-                <p className="-mt-1 text-xs text-muted-foreground">
-                  Faça uma sangria para o cofre antes de registrar uma retirada de sócio.
-                </p>
-              ) : null}
 
               <Button
                 variant={confirmClose ? "destructive" : "outline"}
@@ -462,8 +476,38 @@ export function ShiftPanel({ userId, unitId }: Props) {
                 }}
               >
                 <LockKeyhole className="size-4" />
-                {confirmClose ? "Confirmar: fechar o caixa agora" : "Fechar Caixa"}
+                {confirmClose
+                  ? pendencies.length > 0
+                    ? "Fechar o caixa mesmo com pendências"
+                    : "Confirmar: fechar o caixa agora"
+                  : "Fechar Caixa"}
               </Button>
+              {confirmClose ? (
+                pendencies.length > 0 ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm"
+                  >
+                    <p className="flex items-center gap-2 font-semibold text-destructive">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                      Antes de fechar, confira as pendências deste turno:
+                    </p>
+                    <ul className="mt-2 list-disc space-y-1 pl-6">
+                      {pendencies.map((p) => (
+                        <li key={p.key}>{p.label}</li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Você ainda pode fechar, mas a Auditoria verá essas pendências.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="flex items-center gap-2 rounded-lg border border-border p-3 text-sm">
+                    <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden />
+                    Nenhuma pendência neste turno: comprovantes e retiradas em dia.
+                  </p>
+                )
+              ) : null}
               {confirmClose ? (
                 <p className="-mt-1 text-xs text-muted-foreground">
                   Depois de fechar não é possível registrar mais lançamentos neste turno.{" "}

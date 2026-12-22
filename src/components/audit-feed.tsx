@@ -28,6 +28,7 @@ import { downloadCSV, toCSV } from "@/lib/csv";
 import { hojeManaus, intervaloManausUtc } from "@/lib/ponte-caixa";
 import { formatShiftDuration, isLongShift, shiftDurationMs } from "@/lib/shift-duration";
 import { friendlyError } from "@/lib/errors";
+import { splitExpenseDescription } from "@/lib/expense-categories";
 import { archiveEmptyOpening, correctOpeningOnServer } from "@/lib/opening-admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorReferences, type ShiftRow, type TransactionRow } from "@/hooks/use-auditor-data";
@@ -382,11 +383,17 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
             : t.category === "Sangria"
               ? "Sangria (cofre)"
               : "Despesa",
-          displayedIncomeCategory(t.category, t.description),
+          t.category === "Despesa"
+            ? `Despesa · ${splitExpenseDescription(t.description).category}`
+            : displayedIncomeCategory(t.category, t.description),
           t.client_name ?? "",
           t.payment_method ?? "",
           Number(t.amount).toFixed(2).replace(".", ","),
-          t.description === UPGRADE_DESCRIPTION_MARKER ? "" : (t.description ?? ""),
+          t.description === UPGRADE_DESCRIPTION_MARKER
+            ? ""
+            : t.category === "Despesa"
+              ? splitExpenseDescription(t.description).text
+              : (t.description ?? ""),
           references?.names[t.user_id] ?? "",
           t.photo_url ? "Sim" : "Não",
         ]),
@@ -400,7 +407,13 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
   }
 
   function renderTransactionRow(t: TransactionRow) {
-    const displayedCategory = displayedIncomeCategory(t.category, t.description);
+    const expenseParts =
+      t.category === "Despesa" && !t.reverses_transaction_id
+        ? splitExpenseDescription(t.description)
+        : null;
+    const displayedCategory = expenseParts
+      ? `Despesa · ${expenseParts.category}`
+      : displayedIncomeCategory(t.category, t.description);
     const income = t.transaction_type === "income";
     const safeDrop = t.category === "Sangria";
     const receiptRequired = t.payment_method === "Pix" || !income;
@@ -444,7 +457,9 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
             {new Date(t.created_at).toLocaleString("pt-BR")}
           </p>
           {t.description && t.description !== UPGRADE_DESCRIPTION_MARKER ? (
-            <p className="mt-1 text-sm text-muted-foreground">{t.description}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {expenseParts ? expenseParts.text : t.description}
+            </p>
           ) : null}
           {!t.photo_url && receiptRequired ? (
             <p className="mt-1 text-xs font-semibold text-destructive">Sem comprovante</p>

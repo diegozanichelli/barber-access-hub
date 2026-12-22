@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuditFeed } from "@/components/audit-feed";
+import { CardReconciliation } from "@/components/card-reconciliation";
 import { ChangeRequests } from "@/components/change-requests";
+import { DreReport } from "@/components/dre-report";
 import { EnviarCaixaBbh } from "@/components/enviar-caixa-bbh";
 import { PixApprovals } from "@/components/pix-approvals";
 import { AuditorOverview } from "@/components/auditor-overview";
@@ -64,6 +66,7 @@ function AuditorDashboard() {
           <TabsTrigger value="partners">Sócios</TabsTrigger>
           <TabsTrigger value="requests">Solicitações</TabsTrigger>
           <TabsTrigger value="sales">Vendas</TabsTrigger>
+          <TabsTrigger value="dre">DRE</TabsTrigger>
           <TabsTrigger value="reconciliation">Conciliação</TabsTrigger>
           <TabsTrigger value="bbh">Business Hub</TabsTrigger>
         </TabsList>
@@ -104,8 +107,22 @@ function AuditorDashboard() {
         <TabsContent value="sales">
           <SalesReport />
         </TabsContent>
+        <TabsContent value="dre">
+          <DreReport />
+        </TabsContent>
         <TabsContent value="reconciliation">
-          <SubscriptionReconciliation />
+          <Tabs defaultValue="subscriptions" className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="subscriptions">Assinaturas</TabsTrigger>
+              <TabsTrigger value="cards">Maquininhas</TabsTrigger>
+            </TabsList>
+            <TabsContent value="subscriptions">
+              <SubscriptionReconciliation />
+            </TabsContent>
+            <TabsContent value="cards">
+              <CardReconciliation />
+            </TabsContent>
+          </Tabs>
         </TabsContent>
         <TabsContent value="bbh">
           <EnviarCaixaBbh />

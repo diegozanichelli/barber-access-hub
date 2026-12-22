@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImageIcon, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { DreReport } from "@/components/dre-report";
 import { PartnerBalances } from "@/components/partner-balances";
 import { Button } from "@/components/ui/button";
 import { useSessionProfile } from "@/hooks/use-session-profile";
@@ -265,6 +266,8 @@ function PartnerDashboard() {
           </ul>
         )}
       </section>
+
+      <DreReport />
     </DashboardShell>
   );
 }

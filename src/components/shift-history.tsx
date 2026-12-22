@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PeriodFilter, periodCutoff, type PeriodDays } from "@/components/period-filter";
 import { DENOMINATIONS, formatBRL } from "@/lib/cash";
 import { differenceReason } from "@/lib/divergences";
+import { ShiftInvestigationButton } from "@/components/shift-investigation";
+import { useSavedInvestigations } from "@/hooks/use-saved-investigations";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorReferences, type CashCountRow, type ShiftRow } from "@/hooks/use-auditor-data";
 
@@ -56,6 +58,7 @@ export function ShiftHistory() {
   });
 
   const pageShiftIds = (pageData?.rows ?? []).map((shift) => shift.id);
+  const { data: investigations } = useSavedInvestigations(pageShiftIds);
   const { data: pageCounts = [], isLoading: isLoadingPageCounts } = useQuery({
     queryKey: ["audit-shift-page-counts", pageShiftIds],
     enabled: pageShiftIds.length > 0,
@@ -229,6 +232,14 @@ export function ShiftHistory() {
                   >
                     Ver detalhes
                   </Button>
+                  {s.status !== "open" ? (
+                    <ShiftInvestigationButton
+                      shiftId={s.id}
+                      saved={investigations?.[s.id] ?? []}
+                      title={`${references.unitNames[s.unit_id] ?? "Unidade"} · turno de ${references.names[s.opened_by] ?? "Usuário"}`}
+                      className="mt-2 h-9 w-full"
+                    />
+                  ) : null}
                 </div>
               );
             })}
@@ -366,6 +377,14 @@ export function ShiftHistory() {
                         <Button size="sm" variant="ghost" onClick={() => setDetail(s)}>
                           Ver contagem
                         </Button>
+                        {s.status !== "open" ? (
+                          <ShiftInvestigationButton
+                            shiftId={s.id}
+                            saved={investigations?.[s.id] ?? []}
+                            title={`${references.unitNames[s.unit_id] ?? "Unidade"} · turno de ${references.names[s.opened_by] ?? "Usuário"}`}
+                            variant="ghost"
+                          />
+                        ) : null}
                       </td>
                     </tr>
                   );

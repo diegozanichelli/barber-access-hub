@@ -51,7 +51,7 @@ export function WithdrawalDialog({
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
-  const [source, setSource] = useState<WithdrawalSource>("safe");
+  const [source, setSource] = useState<WithdrawalSource>("drawer");
   const [confirming, setConfirming] = useState(false);
 
   const { data: partners } = useQuery({
@@ -100,7 +100,7 @@ export function WithdrawalDialog({
     setAmount("");
     setNote("");
     setPhoto(null);
-    setSource("safe");
+    setSource("drawer");
     setConfirming(false);
   }
 
