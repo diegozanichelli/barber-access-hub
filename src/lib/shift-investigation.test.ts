@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  canRetryInvestigation,
+  divergenceStage,
   detectSignals,
   mainDifference,
   manausTime,
@@ -108,5 +110,31 @@ describe("shift investigation", () => {
 
   test("times are shown in Manaus time", () => {
     expect(manausTime("2026-12-02T01:14:00Z")).toBe("21:14");
+  });
+});
+
+describe("automatic investigation", () => {
+  test("ignores differences inside the cash tolerance", () => {
+    expect(divergenceStage({ opening: 0, closing: 0.05, handover: -0.05 })).toBe(null);
+    expect(divergenceStage({ opening: 40, closing: 0, handover: null })).toBe(null);
+  });
+
+  test("a handover divergence gets its own analysis", () => {
+    expect(divergenceStage({ opening: 0, closing: -45, handover: null })).toBe("fechamento");
+    expect(divergenceStage({ opening: 0, closing: -45, handover: 0 })).toBe("fechamento");
+    expect(divergenceStage({ opening: 0, closing: 0, handover: -20 })).toBe("repasse");
+  });
+
+  test("retries interrupted and failed runs, never finished ones", () => {
+    const now = Date.parse("2026-12-22T12:00:00Z");
+    const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+    const can = (status: string, minutes: number, attempts = 1) =>
+      canRetryInvestigation({ status, attempts, started_at: at(minutes) }, now);
+    expect(can("running", 1)).toBe(false);
+    expect(can("running", 6)).toBe(true);
+    expect(can("failed", 6)).toBe(false);
+    expect(can("failed", 61)).toBe(true);
+    expect(can("failed", 61, 5)).toBe(false);
+    expect(can("done", 600)).toBe(false);
   });
 });

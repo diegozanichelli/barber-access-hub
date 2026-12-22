@@ -1,4 +1,5 @@
 import { closingPendencies } from "@/lib/closing-checklist";
+import { COUNT_TOLERANCE } from "@/lib/cash";
 
 /**
  * Regras fixas (sem IA) que procuram, nos lançamentos de um turno, as causas
@@ -270,3 +271,36 @@ export type InvestigationFacts = {
 export type InvestigationResult =
   | { ok: true; facts: InvestigationFacts; report: InvestigationReport; generatedAt: string }
   | { ok: false; error: string };
+
+/** Etapas que disparam a análise automática. */
+export type InvestigationStage = "fechamento" | "repasse";
+
+/**
+ * Diferença a partir da qual a IA analisa sozinha. Hoje é a mesma folga que o
+ * caixa usa para acusar divergência; suba aqui para ignorar centavos.
+ */
+export const AUTO_INVESTIGATION_TOLERANCE = COUNT_TOLERANCE;
+/** Uma análise "em andamento" há mais que isso foi interrompida no meio. */
+export const STALE_RUN_MINUTES = 5;
+/** Espera antes de repetir uma análise que falhou (ex.: sem créditos de IA). */
+export const FAILED_RETRY_MINUTES = 60;
+export const MAX_AUTO_ATTEMPTS = 5;
+
+/** Etapa a analisar; o repasse vence, porque já inclui o que houve no fechamento. */
+export function divergenceStage(d: ShiftDifferences): InvestigationStage | null {
+  const diverges = (value: number | null) =>
+    value !== null && Math.abs(value) > AUTO_INVESTIGATION_TOLERANCE + 1e-9;
+  if (diverges(d.handover)) return "repasse";
+  if (diverges(d.closing)) return "fechamento";
+  return null;
+}
+
+/** Decide se uma análise automática já registrada pode ser refeita agora. */
+export function canRetryInvestigation(
+  row: { status: string; attempts: number; started_at: string },
+  now: number = Date.now(),
+): boolean {
+  if (row.status === "done" || row.attempts >= MAX_AUTO_ATTEMPTS) return false;
+  const minutes = (now - new Date(row.started_at).getTime()) / 60_000;
+  return minutes >= (row.status === "running" ? STALE_RUN_MINUTES : FAILED_RETRY_MINUTES);
+}

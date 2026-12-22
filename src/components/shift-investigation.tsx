@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  SAVED_INVESTIGATIONS_KEY,
+  type SavedInvestigation,
+} from "@/hooks/use-saved-investigations";
 import { formatBRL } from "@/lib/cash";
-import { manausDateTime, type InvestigationResult } from "@/lib/shift-investigation";
+import {
+  manausDateTime,
+  type InvestigationFacts,
+  type InvestigationResult,
+} from "@/lib/shift-investigation";
 import { investigateShift } from "@/lib/shift-investigation.functions";
 
 const RISK: Record<string, { label: string; className: string }> = {
@@ -25,18 +33,38 @@ const RISK: Record<string, { label: string; className: string }> = {
 
 const STAGE_LABEL = { abertura: "na abertura", fechamento: "no fechamento", repasse: "no repasse" };
 
-function Report({ result }: { result: Extract<InvestigationResult, { ok: true }> }) {
+function differenceLabel(facts: InvestigationFacts): string {
+  return facts.difference
+    ? `${facts.difference.kind === "falta" ? "Falta" : "Sobra"} de ${formatBRL(facts.difference.amount)} ${STAGE_LABEL[facts.difference.stage]}`
+    : "Turno sem diferença de caixa";
+}
+
+/** Risco e conclusão de um relatório guardado, para listas. */
+export function InvestigationSummary({ saved }: { saved: SavedInvestigation }) {
+  const risk = RISK[saved.report.risk] ?? RISK["medio"]!;
+  return (
+    <div className="mt-2 space-y-1 text-sm">
+      <p className="flex flex-wrap items-center gap-2 text-xs">
+        <span className={`rounded-full px-2 py-0.5 font-semibold ${risk.className}`}>
+          {risk.label}
+        </span>
+        <span className="text-muted-foreground">{differenceLabel(saved.facts)}</span>
+      </p>
+      <p>{saved.report.headline}</p>
+    </div>
+  );
+}
+
+type ReportData = Pick<Extract<InvestigationResult, { ok: true }>, "facts" | "report">;
+
+function Report({ result }: { result: ReportData }) {
   const { facts, report } = result;
   const risk = RISK[report.risk] ?? RISK["medio"]!;
   return (
     <div className="space-y-4 text-sm" data-testid="shift-investigation-report">
       <div className="rounded-lg border border-border/60 bg-muted/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-semibold">
-            {facts.difference
-              ? `${facts.difference.kind === "falta" ? "Falta" : "Sobra"} de ${formatBRL(facts.difference.amount)} ${STAGE_LABEL[facts.difference.stage]}`
-              : "Turno sem diferença de caixa"}
-          </p>
+          <p className="font-semibold">{differenceLabel(facts)}</p>
           <span className={`rounded-full px-2 py-1 text-xs font-semibold ${risk.className}`}>
             {risk.label}
           </span>
@@ -113,29 +141,50 @@ function Report({ result }: { result: Extract<InvestigationResult, { ok: true }>
 export function ShiftInvestigationButton({
   shiftId,
   title,
+  saved = [],
   variant = "secondary",
   className,
 }: {
   shiftId: string;
   title: string;
+  /** Relatórios já guardados deste turno, do mais novo para o mais antigo. */
+  saved?: SavedInvestigation[];
   variant?: "secondary" | "ghost";
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const investigate = useServerFn(investigateShift);
-  // A análise só roda quando o gestor abre o diálogo, e fica guardada enquanto
-  // o painel estiver aberto: reabrir não gera uma nova chamada à IA.
+  // Com relatório guardado, abrir só o exibe. Sem nenhum, abrir pede a análise;
+  // o cache da sessão evita repetir a chamada à IA se ela não puder ser salva.
   const query = useQuery({
     queryKey: ["shift-investigation", shiftId],
-    queryFn: () => investigate({ data: { shiftId } }),
-    enabled: open,
+    queryFn: async () => {
+      const fresh = await investigate({ data: { shiftId } });
+      setSelectedId(null);
+      if (fresh.ok) {
+        void queryClient.invalidateQueries({ queryKey: [SAVED_INVESTIGATIONS_KEY] });
+      }
+      return fresh;
+    },
+    enabled: open && saved.length === 0,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const result = query.data;
+  const latest = saved[0];
+  const chosen = saved.find((item) => item.id === selectedId);
+  // Um erro ou uma análise recém-pedida vale mais que o relatório guardado,
+  // a menos que o guardado seja mais novo ou tenha sido escolhido na lista.
+  const fresh =
+    query.data?.ok && latest && latest.generatedAt >= query.data.generatedAt
+      ? undefined
+      : query.data;
+  const result: InvestigationResult | undefined =
+    chosen || (latest && !fresh) ? { ok: true, ...(chosen ?? latest)! } : fresh;
 
   return (
     <>
@@ -146,7 +195,8 @@ export function ShiftInvestigationButton({
         {...(className ? { className } : {})}
         onClick={() => setOpen(true)}
       >
-        <Sparkles className="size-4" aria-hidden /> Investigar com IA
+        <Sparkles className="size-4" aria-hidden />{" "}
+        {latest ? "Ver diagnóstico" : "Investigar com IA"}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
@@ -166,7 +216,7 @@ export function ShiftInvestigationButton({
                 minuto.
               </span>
             </div>
-          ) : query.isError ? (
+          ) : query.isError && !chosen ? (
             <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
               Não foi possível analisar este turno agora. Tente de novo.
             </p>
@@ -176,6 +226,28 @@ export function ShiftInvestigationButton({
             </p>
           ) : result ? (
             <Report result={result} />
+          ) : null}
+
+          {!query.isFetching && saved.length > (query.isError || result?.ok === false ? 0 : 1) ? (
+            <details className="rounded-lg border border-border/60 p-3">
+              <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Histórico de análises ({saved.length})
+              </summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {saved.map((item) => (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelectedId(item.id)}
+                  >
+                    {manausDateTime(item.generatedAt)} ·{" "}
+                    {item.origin === "auto" ? "automática" : "manual"}
+                  </Button>
+                ))}
+              </div>
+            </details>
           ) : null}
 
           {!query.isFetching && (result || query.isError) ? (

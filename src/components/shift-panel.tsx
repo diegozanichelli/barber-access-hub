@@ -35,6 +35,8 @@ import {
   receiveHandoverOnServer,
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
+import { AUTO_INVESTIGATION_TOLERANCE } from "@/lib/shift-investigation";
+import { autoInvestigateShift } from "@/lib/shift-investigation.functions";
 import { closingPendencies } from "@/lib/closing-checklist";
 
 import { getReceiptUrl } from "@/lib/transactions";
@@ -60,6 +62,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
   const closeShiftCompatibility = useServerFn(closeShiftOnServer);
   const receiveHandoverCompatibility = useServerFn(receiveHandoverOnServer);
   const checkDivergence = useServerFn(checkCountDivergence);
+  const autoInvestigate = useServerFn(autoInvestigateShift);
   const [calcMode, setCalcMode] = useState<CalcMode>(null);
   const [txType, setTxType] = useState<TransactionDialogType>(null);
   const [withdrawalOpen, setWithdrawalOpen] = useState(false);
@@ -151,6 +154,12 @@ export function ShiftPanel({ userId, unitId }: Props) {
     [transactions, withdrawals],
   );
 
+  // Não espera nem mostra erro: a análise é da Auditoria e não pode atrapalhar
+  // quem opera o caixa. O que falhar aqui é refeito pelo painel do Auditor.
+  function requestInvestigation(shiftId: string) {
+    void autoInvestigate({ data: { shiftId } }).catch(() => undefined);
+  }
+
   function invalidateShift() {
     void queryClient.invalidateQueries({ queryKey: ["unit-shifts"] });
     void queryClient.invalidateQueries({ queryKey: ["shift-transactions"] });
@@ -204,12 +213,14 @@ export function ShiftPanel({ userId, unitId }: Props) {
         },
       });
       return {
+        shiftId: openShift.id,
         total: Number(result.total ?? payload.total),
         expectedClosing: Number(result.expected),
         diff: Number(result.difference ?? 0),
       };
     },
-    onSuccess: ({ total, expectedClosing, diff }) => {
+    onSuccess: ({ shiftId, total, expectedClosing, diff }) => {
+      if (Math.abs(diff) > AUTO_INVESTIGATION_TOLERANCE + 1e-9) requestInvestigation(shiftId);
       finishCount("closing");
       setCalcMode(null);
       setConfirmClose(false);
@@ -243,12 +254,14 @@ export function ShiftPanel({ userId, unitId }: Props) {
         },
       });
       return {
+        shiftId: pendingShift.id,
         total: Number(result.total ?? payload.total),
         matches: Boolean(result.matches),
         expected: Number(result.expected),
       };
     },
-    onSuccess: ({ total, matches, expected }) => {
+    onSuccess: ({ shiftId, total, matches, expected }) => {
+      if (!matches) requestInvestigation(shiftId);
       finishCount("handover");
       setCalcMode(null);
       setLastResult({ label: "Turno recebido com", total });

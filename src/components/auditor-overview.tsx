@@ -18,7 +18,9 @@ import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
 import { differenceReason, explainShiftDivergence } from "@/lib/divergences";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorData } from "@/hooks/use-auditor-data";
-import { ShiftInvestigationButton } from "@/components/shift-investigation";
+import { RecentInvestigations } from "@/components/recent-investigations";
+import { InvestigationSummary, ShiftInvestigationButton } from "@/components/shift-investigation";
+import { useSavedInvestigations } from "@/hooks/use-saved-investigations";
 
 /** O que está sendo encerrado: um turno em divergência ou uma retirada contestada. */
 type DisputeTarget = { kind: "shift" | "withdrawal"; id: string; label: string };
@@ -38,6 +40,9 @@ export function AuditorOverview({
   onViewShifts?: () => void;
 }) {
   const { data, isLoading } = useAuditorData();
+  const { data: investigations } = useSavedInvestigations(
+    (data?.shifts ?? []).filter((s) => s.status === "disputed").map((s) => s.id),
+  );
   const queryClient = useQueryClient();
   const [dispute, setDispute] = useState<DisputeTarget | null>(null);
   const [note, setNote] = useState("");
@@ -273,9 +278,13 @@ export function AuditorOverview({
                       <strong>Observação do recebimento:</strong> {handover.notes}
                     </p>
                   ) : null}
+                  {investigations?.[shift.id]?.[0] ? (
+                    <InvestigationSummary saved={investigations[shift.id]![0]!} />
+                  ) : null}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <ShiftInvestigationButton
                       shiftId={shift.id}
+                      saved={investigations?.[shift.id] ?? []}
                       title={`${data.unitNames[shift.unit_id] ?? "Unidade"} · turno de ${data.names[shift.opened_by] ?? "Usuário"}`}
                     />
                     <Button
@@ -332,6 +341,8 @@ export function AuditorOverview({
           ) : null}
         </section>
       ) : null}
+
+      <RecentInvestigations />
 
       <section className="surface-panel p-5">
         <h2 className="text-lg">Visão geral das unidades</h2>
