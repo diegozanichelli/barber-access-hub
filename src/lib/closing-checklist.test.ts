@@ -10,7 +10,13 @@ describe("closingPendencies", () => {
         [
           { ...base, transaction_type: "income", payment_method: "Dinheiro" },
           { ...base, transaction_type: "income", payment_method: "Débito" },
-          { ...base, transaction_type: "income", payment_method: "Pix", photo_url: "a.jpg", pix_status: "paid" },
+          {
+            ...base,
+            transaction_type: "income",
+            payment_method: "Pix",
+            photo_url: "a.jpg",
+            pix_status: "paid",
+          },
           { ...base, transaction_type: "expense", payment_method: "Dinheiro", category: "Troco" },
         ],
         [{ status: "approved" }],
@@ -30,7 +36,13 @@ describe("closingPendencies", () => {
 
   test("avisa de Pix aguardando aprovação do gestor", () => {
     const result = closingPendencies([
-      { ...base, transaction_type: "income", payment_method: "Pix", photo_url: "a.jpg", pix_status: "pending" },
+      {
+        ...base,
+        transaction_type: "income",
+        payment_method: "Pix",
+        photo_url: "a.jpg",
+        pix_status: "pending",
+      },
     ]);
     expect(result.map((p) => p.key)).toEqual(["pix_pending"]);
   });
@@ -47,7 +59,12 @@ describe("closingPendencies", () => {
     expect(
       closingPendencies([
         { ...base, transaction_type: "income", payment_method: "Pix", reversed_at: "2026-12-10" },
-        { ...base, transaction_type: "expense", payment_method: "Pix", reverses_transaction_id: "x" },
+        {
+          ...base,
+          transaction_type: "expense",
+          payment_method: "Pix",
+          reverses_transaction_id: "x",
+        },
       ]),
     ).toEqual([]);
   });

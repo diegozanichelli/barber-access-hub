@@ -218,7 +218,10 @@ function PartnerHistoryDialog({
       const ids = [...new Set((rows ?? []).map((r) => r.created_by))];
       const names: Record<string, string> = {};
       if (ids.length) {
-        const { data: profs } = await supabase.from("profiles").select("id, full_name").in("id", ids);
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("id, full_name")
+          .in("id", ids);
         for (const pr of profs ?? []) names[pr.id] = pr.full_name;
       }
       return (rows ?? []).map((r) => ({ ...r, creator: names[r.created_by] ?? "—" }));
@@ -258,7 +261,9 @@ function PartnerHistoryDialog({
                       {new Date(w.created_at).toLocaleString("pt-BR")}
                     </p>
                     <p className="mt-0.5 text-xs">{STATUS_LABEL[w.status] ?? w.status}</p>
-                    {w.note ? <p className="mt-0.5 text-xs text-muted-foreground">{w.note}</p> : null}
+                    {w.note ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{w.note}</p>
+                    ) : null}
                     {w.photo_url ? (
                       <button
                         type="button"

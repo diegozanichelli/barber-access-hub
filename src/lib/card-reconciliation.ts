@@ -106,8 +106,7 @@ function findColumns(header: string[]) {
     if (!has(h, "data") && h !== "dia") return null;
     let s = 0;
     if (has(h, "venda", "transacao", "hora", "captura", "autorizacao")) s += 2;
-    if (has(h, "pagamento", "recebimento", "previs", "liquidacao", "vencimento", "repasse"))
-      s -= 2;
+    if (has(h, "pagamento", "recebimento", "previs", "liquidacao", "vencimento", "repasse")) s -= 2;
     return s;
   });
   const amount = bestColumn(header, (h) => {
@@ -126,7 +125,18 @@ function findColumns(header: string[]) {
         i !== date &&
         i !== amount &&
         i !== status &&
-        has(h, "produto", "modalidade", "tipo", "forma", "meio", "pagamento", "operacao", "bandeira", "descricao"),
+        has(
+          h,
+          "produto",
+          "modalidade",
+          "tipo",
+          "forma",
+          "meio",
+          "pagamento",
+          "operacao",
+          "bandeira",
+          "descricao",
+        ),
     )
     .map(({ i }) => i);
   return { date, amount, status, type };

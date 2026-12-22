@@ -25,7 +25,13 @@ describe("extrato da maquininha", () => {
   test("lê planilha com valores numéricos, datas e separador vírgula", () => {
     const parsed = parseCardStatement([
       ["Data da transação", "Data de pagamento", "Tipo de pagamento", "Valor da venda", "Taxa"],
-      [new Date("2026-12-03T00:00:00Z"), new Date("2026-12-04T00:00:00Z"), "Cartão de Débito", 35.5, 0.5],
+      [
+        new Date("2026-12-03T00:00:00Z"),
+        new Date("2026-12-04T00:00:00Z"),
+        "Cartão de Débito",
+        35.5,
+        0.5,
+      ],
     ]);
     expect(parsed.sales).toEqual([{ date: "2026-12-03", method: "Débito", amount: 35.5 }]);
     expect(csvToMatrix('a,b\n"1,5",2')).toEqual([

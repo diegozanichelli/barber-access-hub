@@ -91,7 +91,11 @@ describe("DRE mensal", () => {
 
   test("as linhas do relatório têm um valor por coluna", () => {
     const byUnit = buildDreByUnit(transactions, withdrawals);
-    const rows = buildDreRows([byUnit["u1"]!, byUnit["u2"]!, buildDreTotal(transactions, withdrawals)]);
+    const rows = buildDreRows([
+      byUnit["u1"]!,
+      byUnit["u2"]!,
+      buildDreTotal(transactions, withdrawals),
+    ]);
     const total = rows.find((r) => r.label === "Total do faturamento bruto")!;
     expect(total.values).toEqual([350.5, 150, 500.5]);
   });

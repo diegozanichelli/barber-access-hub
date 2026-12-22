@@ -167,22 +167,18 @@ export function buildDreRows(columns: DreSummary[]): DreRow[] {
   );
   return [
     { label: "Faturamento bruto", kind: "section", values: [] },
-    ...DRE_METHODS.map(
-      (m): DreRow => ({
-        label: DRE_METHOD_LABEL[m],
-        kind: "line",
-        values: pick((s) => s.revenue[m]),
-      }),
-    ),
+    ...DRE_METHODS.map((m): DreRow => ({
+      label: DRE_METHOD_LABEL[m],
+      kind: "line",
+      values: pick((s) => s.revenue[m]),
+    })),
     { label: "Total do faturamento bruto", kind: "total", values: pick((s) => s.revenueTotal) },
     { label: "Despesas da gaveta", kind: "section", values: [] },
-    ...categories.map(
-      (c): DreRow => ({
-        label: c,
-        kind: "line",
-        values: pick((s) => s.expensesByCategory[c] ?? 0),
-      }),
-    ),
+    ...categories.map((c): DreRow => ({
+      label: c,
+      kind: "line",
+      values: pick((s) => s.expensesByCategory[c] ?? 0),
+    })),
     { label: "Total de despesas", kind: "total", values: pick((s) => s.expensesTotal) },
     {
       label: "Resultado do mês (faturamento - despesas)",
