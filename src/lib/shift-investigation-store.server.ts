@@ -8,6 +8,7 @@ import {
   type InvestigationStage,
 } from "@/lib/shift-investigation";
 import { runShiftInvestigation } from "@/lib/shift-investigation.server";
+import { investigationTable } from "@/lib/shift-investigation-database";
 
 /** Só recupera divergências recentes: não reprocessa o histórico inteiro. */
 const CATCH_UP_DAYS = 7;
@@ -40,16 +41,14 @@ async function claim(
   stage: InvestigationStage,
   userId: string,
 ): Promise<{ id: string; attempts: number } | null> {
-  const inserted = await admin
-    .from("shift_investigations")
+  const inserted = await investigationTable(admin)
     .insert({ shift_id: shiftId, stage, origin: "auto", requested_by: userId })
     .select("id, attempts")
     .single();
   if (!inserted.error) return inserted.data;
   if (inserted.error.code !== "23505") throw inserted.error;
 
-  const { data: existing, error } = await admin
-    .from("shift_investigations")
+  const { data: existing, error } = await investigationTable(admin)
     .select("id, status, attempts, started_at")
     .eq("shift_id", shiftId)
     .eq("stage", stage)
@@ -59,8 +58,7 @@ async function claim(
   if (!canRetryInvestigation(existing)) return null;
 
   // O filtro por attempts garante que só um dos concorrentes leva a retomada.
-  const { data: retried, error: retryError } = await admin
-    .from("shift_investigations")
+  const { data: retried, error: retryError } = await investigationTable(admin)
     .update({
       status: "running",
       attempts: existing.attempts + 1,
@@ -78,7 +76,7 @@ async function claim(
 
 function doneColumns(result: Extract<InvestigationResult, { ok: true }>) {
   return {
-    status: "done",
+    status: "done" as const,
     risk: result.report.risk,
     facts: result.facts as unknown as Json,
     report: result.report as unknown as Json,
@@ -103,8 +101,7 @@ async function investigateAndSave(
     console.error("shift investigation: automatic run failed", error);
     result = { ok: false, error: "Falha inesperada ao analisar o turno." };
   }
-  const { error } = await admin
-    .from("shift_investigations")
+  const { error } = await investigationTable(admin)
     .update(result.ok ? doneColumns(result) : { status: "failed", error: result.error })
     .eq("id", run.id)
     .eq("attempts", run.attempts);
@@ -162,8 +159,7 @@ export async function catchUpOne(admin: Admin, userId: string): Promise<boolean>
       .eq("count_type", "handover")
       .in("shift_id", ids)
       .order("created_at", { ascending: true }),
-    admin
-      .from("shift_investigations")
+    investigationTable(admin)
       .select("shift_id, stage, status, attempts, started_at")
       .eq("origin", "auto")
       .in("shift_id", ids),
@@ -194,7 +190,7 @@ export async function saveManualInvestigation(
   result: InvestigationResult,
 ): Promise<void> {
   if (!result.ok) return;
-  const { error } = await admin.from("shift_investigations").insert({
+  const { error } = await investigationTable(admin).insert({
     shift_id: shiftId,
     stage: divergenceStage(result.facts.differences) ?? "fechamento",
     origin: "manual",

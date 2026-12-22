@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import type { InvestigationFacts, InvestigationReport } from "@/lib/shift-investigation";
 import { catchUpInvestigations } from "@/lib/shift-investigation.functions";
+import { investigationTable } from "@/lib/shift-investigation-database";
 
 export const SAVED_INVESTIGATIONS_KEY = "saved-investigations";
 const RECENT_DAYS = 7;
@@ -46,8 +47,7 @@ export function useSavedInvestigations(shiftIds: string[]) {
     enabled: shiftIds.length > 0,
     refetchInterval: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("shift_investigations")
+      const { data, error } = await investigationTable(supabase)
         .select(COLUMNS)
         .eq("status", "done")
         .in("shift_id", shiftIds)
@@ -67,8 +67,7 @@ export function useRecentInvestigations() {
     refetchInterval: 30_000,
     queryFn: async () => {
       const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString();
-      const { data, error } = await supabase
-        .from("shift_investigations")
+      const { data, error } = await investigationTable(supabase)
         .select(COLUMNS)
         .eq("status", "done")
         .gte("completed_at", since)
