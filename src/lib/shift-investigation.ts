@@ -1,5 +1,4 @@
 import { closingPendencies } from "@/lib/closing-checklist";
-import { COUNT_TOLERANCE } from "@/lib/cash";
 
 /**
  * Regras fixas (sem IA) que procuram, nos lançamentos de um turno, as causas
@@ -101,19 +100,23 @@ export function shiftDifferences(input: {
   };
 }
 
-/** A diferença a investigar: a do repasse vence a do fechamento, que vence a da abertura. */
+/**
+ * A diferença a investigar: a do repasse vence a do fechamento, que vence a da
+ * abertura. Centavos só contam se nenhuma etapa tiver diferença relevante, senão
+ * R$ 0,10 no repasse esconderia uma falta grande no fechamento.
+ */
 export function mainDifference(d: ShiftDifferences): MainDifference | null {
   const stages: Array<[MainDifference["stage"], number | null]> = [
     ["repasse", d.handover],
     ["fechamento", d.closing],
     ["abertura", d.opening],
   ];
-  for (const [stage, value] of stages) {
-    if (value !== null && Math.abs(value) >= 0.01) {
-      return { stage, amount: Math.abs(value), kind: value < 0 ? "falta" : "sobra" };
-    }
-  }
-  return null;
+  const [stage, value] =
+    stages.find(([, amount]) => deservesInvestigation(amount)) ??
+    stages.find(([, amount]) => amount !== null && Math.abs(amount) >= 0.01) ??
+    [];
+  if (!stage || !value) return null;
+  return { stage, amount: Math.abs(value), kind: value < 0 ? "falta" : "sobra" };
 }
 
 export function summarizeHistory(shifts: InvestigationHistoryShift[]): OperatorHistory {
@@ -276,10 +279,16 @@ export type InvestigationResult =
 export type InvestigationStage = "fechamento" | "repasse";
 
 /**
- * Diferença a partir da qual a IA analisa sozinha. Hoje é a mesma folga que o
- * caixa usa para acusar divergência; suba aqui para ignorar centavos.
+ * Diferença (R$) a partir da qual a IA analisa sozinha. É maior que a folga do
+ * caixa (COUNT_TOLERANCE) de propósito: centavos de troco continuam registrados
+ * como divergência, mas não geram relatório.
  */
-export const AUTO_INVESTIGATION_TOLERANCE = COUNT_TOLERANCE;
+export const AUTO_INVESTIGATION_MIN = 1;
+
+export function deservesInvestigation(difference: number | null): boolean {
+  return difference !== null && Math.abs(difference) >= AUTO_INVESTIGATION_MIN - 1e-9;
+}
+
 /** Uma análise "em andamento" há mais que isso foi interrompida no meio. */
 export const STALE_RUN_MINUTES = 5;
 /** Espera antes de repetir uma análise que falhou (ex.: sem créditos de IA). */
@@ -288,10 +297,8 @@ export const MAX_AUTO_ATTEMPTS = 5;
 
 /** Etapa a analisar; o repasse vence, porque já inclui o que houve no fechamento. */
 export function divergenceStage(d: ShiftDifferences): InvestigationStage | null {
-  const diverges = (value: number | null) =>
-    value !== null && Math.abs(value) > AUTO_INVESTIGATION_TOLERANCE + 1e-9;
-  if (diverges(d.handover)) return "repasse";
-  if (diverges(d.closing)) return "fechamento";
+  if (deservesInvestigation(d.handover)) return "repasse";
+  if (deservesInvestigation(d.closing)) return "fechamento";
   return null;
 }
 

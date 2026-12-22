@@ -114,8 +114,10 @@ describe("shift investigation", () => {
 });
 
 describe("automatic investigation", () => {
-  test("ignores differences inside the cash tolerance", () => {
-    expect(divergenceStage({ opening: 0, closing: 0.05, handover: -0.05 })).toBe(null);
+  test("only differences of R$ 1 or more start an analysis", () => {
+    expect(divergenceStage({ opening: 0, closing: 0.99, handover: -0.55 })).toBe(null);
+    expect(divergenceStage({ opening: 0, closing: 1, handover: null })).toBe("fechamento");
+    expect(divergenceStage({ opening: 0, closing: -1, handover: null })).toBe("fechamento");
     expect(divergenceStage({ opening: 40, closing: 0, handover: null })).toBe(null);
   });
 
@@ -123,6 +125,17 @@ describe("automatic investigation", () => {
     expect(divergenceStage({ opening: 0, closing: -45, handover: null })).toBe("fechamento");
     expect(divergenceStage({ opening: 0, closing: -45, handover: 0 })).toBe("fechamento");
     expect(divergenceStage({ opening: 0, closing: 0, handover: -20 })).toBe("repasse");
+  });
+
+  test("cents at the handover do not hide a large closing shortage", () => {
+    const d = { opening: 0, closing: -950, handover: -0.1 };
+    expect(divergenceStage(d)).toBe("fechamento");
+    expect(mainDifference(d)).toEqual({ stage: "fechamento", amount: 950, kind: "falta" });
+    expect(mainDifference({ opening: 0, closing: 0, handover: 0.1 })).toEqual({
+      stage: "repasse",
+      amount: 0.1,
+      kind: "sobra",
+    });
   });
 
   test("retries interrupted and failed runs, never finished ones", () => {
