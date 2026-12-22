@@ -350,65 +350,6 @@ export type Database = {
         }
         Relationships: []
       }
-      shift_investigations: {
-        Row: {
-          attempts: number
-          completed_at: string | null
-          created_at: string
-          error: string | null
-          facts: Json | null
-          id: string
-          origin: string
-          report: Json | null
-          requested_by: string | null
-          risk: string | null
-          shift_id: string
-          stage: string
-          started_at: string
-          status: string
-        }
-        Insert: {
-          attempts?: number
-          completed_at?: string | null
-          created_at?: string
-          error?: string | null
-          facts?: Json | null
-          id?: string
-          origin: string
-          report?: Json | null
-          requested_by?: string | null
-          risk?: string | null
-          shift_id: string
-          stage: string
-          started_at?: string
-          status?: string
-        }
-        Update: {
-          attempts?: number
-          completed_at?: string | null
-          created_at?: string
-          error?: string | null
-          facts?: Json | null
-          id?: string
-          origin?: string
-          report?: Json | null
-          requested_by?: string | null
-          risk?: string | null
-          shift_id?: string
-          stage?: string
-          started_at?: string
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "shift_investigations_shift_id_fkey"
-            columns: ["shift_id"]
-            isOneToOne: false
-            referencedRelation: "shifts"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       shifts: {
         Row: {
           actual_opening_total: number
