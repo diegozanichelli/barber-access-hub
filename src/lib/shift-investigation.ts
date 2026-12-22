@@ -1,0 +1,272 @@
+import { closingPendencies } from "@/lib/closing-checklist";
+
+/**
+ * Regras fixas (sem IA) que procuram, nos lançamentos de um turno, as causas
+ * mais comuns de diferença no caixa. O resultado alimenta a investigação por
+ * IA e também aparece na tela, para o gestor conferir de onde veio cada pista.
+ */
+
+const BANKNOTES = [200, 100, 50, 20, 10, 5, 2];
+/** Estorno feito a menos de X minutos do fechamento merece atenção. */
+export const LATE_REVERSAL_MINUTES = 30;
+const MANAUS_OFFSET_HOURS = -4;
+
+export type InvestigationTransaction = {
+  id: string;
+  transaction_type: string;
+  category: string;
+  payment_method: string | null;
+  amount: number | string;
+  client_name?: string | null;
+  description?: string | null;
+  photo_url: string | null;
+  pix_status?: string | null;
+  created_at: string;
+  reversed_at?: string | null;
+  reverses_transaction_id?: string | null;
+};
+
+export type InvestigationWithdrawal = {
+  amount: number | string;
+  status: string;
+  source?: string | null;
+  created_at: string;
+};
+
+export type InvestigationHistoryShift = {
+  expected_closing_total: number | string | null;
+  closing_total: number | string | null;
+};
+
+export type ShiftDifferences = {
+  opening: number | null;
+  closing: number | null;
+  handover: number | null;
+};
+
+export type MainDifference = {
+  stage: "abertura" | "fechamento" | "repasse";
+  amount: number;
+  kind: "falta" | "sobra";
+};
+
+export type Signal = { key: string; text: string };
+
+export type OperatorHistory = {
+  closedShifts: number;
+  withDifference: number;
+  shortageTotal: number;
+  overageTotal: number;
+};
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function brl(value: number): string {
+  return `R$ ${value.toFixed(2).replace(".", ",")}`;
+}
+
+function diff(actual: number | string | null, expected: number | string | null): number | null {
+  if (actual === null || expected === null) return null;
+  return round2(Number(actual) - Number(expected));
+}
+
+/** Hora de Manaus (UTC−4) no formato HH:MM. */
+export function manausTime(iso: string): string {
+  const date = new Date(new Date(iso).getTime() + MANAUS_OFFSET_HOURS * 3_600_000);
+  return `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+/** Data e hora de Manaus (UTC−4) no formato DD/MM/AAAA HH:MM. */
+export function manausDateTime(iso: string): string {
+  const date = new Date(new Date(iso).getTime() + MANAUS_OFFSET_HOURS * 3_600_000);
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${date.getUTCFullYear()} ${manausTime(iso)}`;
+}
+
+export function shiftDifferences(input: {
+  expectedOpening: number | string | null;
+  actualOpening: number | string | null;
+  expectedClosing: number | string | null;
+  closingTotal: number | string | null;
+  handoverTotal: number | string | null;
+}): ShiftDifferences {
+  return {
+    opening: diff(input.actualOpening, input.expectedOpening),
+    closing: diff(input.closingTotal, input.expectedClosing),
+    handover: diff(input.handoverTotal, input.closingTotal),
+  };
+}
+
+/** A diferença a investigar: a do repasse vence a do fechamento, que vence a da abertura. */
+export function mainDifference(d: ShiftDifferences): MainDifference | null {
+  const stages: Array<[MainDifference["stage"], number | null]> = [
+    ["repasse", d.handover],
+    ["fechamento", d.closing],
+    ["abertura", d.opening],
+  ];
+  for (const [stage, value] of stages) {
+    if (value !== null && Math.abs(value) >= 0.01) {
+      return { stage, amount: Math.abs(value), kind: value < 0 ? "falta" : "sobra" };
+    }
+  }
+  return null;
+}
+
+export function summarizeHistory(shifts: InvestigationHistoryShift[]): OperatorHistory {
+  const result: OperatorHistory = {
+    closedShifts: 0,
+    withDifference: 0,
+    shortageTotal: 0,
+    overageTotal: 0,
+  };
+  for (const shift of shifts) {
+    const value = diff(shift.closing_total, shift.expected_closing_total);
+    if (value === null) continue;
+    result.closedShifts += 1;
+    if (Math.abs(value) < 0.01) continue;
+    result.withDifference += 1;
+    if (value < 0) result.shortageTotal = round2(result.shortageTotal - value);
+    else result.overageTotal = round2(result.overageTotal + value);
+  }
+  return result;
+}
+
+function describeTransaction(t: InvestigationTransaction): string {
+  const kind = t.transaction_type === "income" ? "Entrada" : t.category;
+  const method = t.payment_method ? ` em ${t.payment_method}` : "";
+  const state = t.reversed_at ? ", estornado" : t.reverses_transaction_id ? ", é um estorno" : "";
+  return `${kind}${method} às ${manausTime(t.created_at)}${state}`;
+}
+
+export function detectSignals(input: {
+  difference: MainDifference | null;
+  transactions: InvestigationTransaction[];
+  withdrawals: InvestigationWithdrawal[];
+  closedAt: string | null;
+  operatorName: string;
+  history: OperatorHistory;
+}): Signal[] {
+  const signals: Signal[] = [];
+  const { difference, transactions, withdrawals, closedAt } = input;
+  const same = (value: number | string) =>
+    difference !== null && Math.abs(Number(value) - difference.amount) < 0.005;
+
+  if (difference) {
+    const matches = transactions.filter((t) => !t.reverses_transaction_id && same(t.amount));
+    for (const t of matches.slice(0, 5)) {
+      signals.push({
+        key: "exact_match",
+        text: `Um lançamento tem exatamente o valor da ${difference.kind} (${brl(difference.amount)}): ${describeTransaction(t)}.`,
+      });
+    }
+    for (const w of withdrawals.filter((item) => same(item.amount))) {
+      signals.push({
+        key: "withdrawal_match",
+        text:
+          (w.source ?? "safe") === "safe"
+            ? `Uma retirada de sócio de ${brl(Number(w.amount))} às ${manausTime(w.created_at)} foi registrada como saída do cofre. Se o dinheiro saiu da gaveta, isso explica a ${difference.kind}.`
+            : `Uma retirada de sócio de ${brl(Number(w.amount))} às ${manausTime(w.created_at)} tem exatamente o valor da ${difference.kind}.`,
+      });
+    }
+    if (BANKNOTES.some((note) => Math.abs(note - difference.amount) < 0.005)) {
+      signals.push({
+        key: "banknote",
+        text: `A ${difference.kind} é exatamente o valor de uma cédula de ${brl(difference.amount)}: pode ser uma nota ${difference.kind === "falta" ? "que não foi contada" : "contada duas vezes"}.`,
+      });
+    }
+    const cents = Math.round(difference.amount * 100);
+    if (cents % 9 === 0 && matches.length === 0) {
+      signals.push({
+        key: "transposition",
+        text: `A ${difference.kind} de ${brl(difference.amount)} é múltipla de 9 centavos, padrão típico de dígitos trocados na digitação (ex.: 54 no lugar de 45).`,
+      });
+    }
+  }
+
+  const reversedCash = transactions.filter(
+    (t) => t.reversed_at && t.transaction_type === "income" && t.payment_method === "Dinheiro",
+  );
+  if (reversedCash.length > 0) {
+    const total = round2(reversedCash.reduce((sum, t) => sum + Number(t.amount), 0));
+    const late = closedAt
+      ? reversedCash.filter((t) => {
+          const minutes =
+            (new Date(closedAt).getTime() - new Date(t.reversed_at!).getTime()) / 60_000;
+          return minutes >= 0 && minutes <= LATE_REVERSAL_MINUTES;
+        })
+      : [];
+    signals.push({
+      key: "reversed_cash",
+      text: `${reversedCash.length} ${reversedCash.length === 1 ? "venda em dinheiro foi estornada" : "vendas em dinheiro foram estornadas"} neste turno (${brl(total)})${
+        late.length > 0
+          ? `, ${late.length} nos ${LATE_REVERSAL_MINUTES} minutos antes do fechamento`
+          : ""
+      }.`,
+    });
+  }
+
+  const pixChange = transactions.filter(
+    (t) =>
+      !t.reversed_at &&
+      !t.reverses_transaction_id &&
+      t.transaction_type !== "income" &&
+      t.category === "Troco" &&
+      t.payment_method === "Pix",
+  );
+  if (pixChange.length > 0) {
+    const total = round2(pixChange.reduce((sum, t) => sum + Number(t.amount), 0));
+    signals.push({
+      key: "pix_change",
+      text: `${pixChange.length} ${pixChange.length === 1 ? "troco foi devolvido" : "trocos foram devolvidos"} por Pix (${brl(total)}): esse dinheiro deveria ter ficado na gaveta.`,
+    });
+  }
+
+  for (const pendency of closingPendencies(transactions, withdrawals)) {
+    signals.push({ key: pendency.key, text: `${pendency.label}.` });
+  }
+
+  const h = input.history;
+  if (h.closedShifts > 0) {
+    signals.push({
+      key: "history",
+      text:
+        h.withDifference === 0
+          ? `Nos 30 dias anteriores, ${input.operatorName} fechou ${h.closedShifts} ${h.closedShifts === 1 ? "turno" : "turnos"}, todos sem diferença.`
+          : `Nos 30 dias anteriores, ${input.operatorName} fechou ${h.closedShifts} ${h.closedShifts === 1 ? "turno" : "turnos"}, ${h.withDifference} com diferença (faltas somando ${brl(h.shortageTotal)}, sobras somando ${brl(h.overageTotal)}).`,
+    });
+  } else {
+    signals.push({
+      key: "history",
+      text: `${input.operatorName} não tem outros fechamentos nos 30 dias anteriores para comparar.`,
+    });
+  }
+
+  return signals;
+}
+
+export type InvestigationReport = {
+  risk: "baixo" | "medio" | "alto";
+  headline: string;
+  findings: string[];
+  hypotheses: Array<{ title: string; probability: number; reasoning: string }>;
+  actions: string[];
+  dataLimits: string;
+};
+
+export type InvestigationFacts = {
+  unitName: string;
+  operatorName: string;
+  openedAt: string;
+  closedAt: string | null;
+  differences: ShiftDifferences;
+  difference: MainDifference | null;
+  signals: Signal[];
+  transactionCount: number;
+};
+
+export type InvestigationResult =
+  | { ok: true; facts: InvestigationFacts; report: InvestigationReport; generatedAt: string }
+  | { ok: false; error: string };

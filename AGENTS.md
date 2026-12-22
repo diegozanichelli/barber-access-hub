@@ -14,3 +14,4 @@
 - Monthly DRE numbers come only from `src/lib/dre.ts` (`buildDreRows`), shared by screen, PDF and Excel. Why: the three outputs must never disagree.
 - PDF/Excel libraries (`jspdf`, `write-excel-file`, `read-excel-file`) are loaded with dynamic `import()` inside handlers only. Why: they are browser-only and heavy; a static import breaks SSR and bloats every page.
 - Report periods and day grouping use Manaus time (UTC-4), never the browser's or UTC. Why: evening sales otherwise fall on the next day.
+- AI shift investigation: fixed clues live in `src/lib/shift-investigation.ts` (pure, tested); the model call lives only in `shift-investigation.server.ts` and receives those clues plus the shift's rows. Reports are generated on demand and not stored. Why: schema migrations are disabled, and the clues must stay checkable without the model.

@@ -18,6 +18,7 @@ import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
 import { differenceReason, explainShiftDivergence } from "@/lib/divergences";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorData } from "@/hooks/use-auditor-data";
+import { ShiftInvestigationButton } from "@/components/shift-investigation";
 
 /** O que está sendo encerrado: um turno em divergência ou uma retirada contestada. */
 type DisputeTarget = { kind: "shift" | "withdrawal"; id: string; label: string };
@@ -272,21 +273,26 @@ export function AuditorOverview({
                       <strong>Observação do recebimento:</strong> {handover.notes}
                     </p>
                   ) : null}
-                  <Button
-                    className="mt-3"
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => {
-                      setNote("");
-                      setDispute({
-                        kind: "shift",
-                        id: shift.id,
-                        label: `Turno de ${data.names[shift.opened_by] ?? "Usuário"} · ${data.unitNames[shift.unit_id] ?? "Unidade"}`,
-                      });
-                    }}
-                  >
-                    Encerrar divergência
-                  </Button>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ShiftInvestigationButton
+                      shiftId={shift.id}
+                      title={`${data.unitNames[shift.unit_id] ?? "Unidade"} · turno de ${data.names[shift.opened_by] ?? "Usuário"}`}
+                    />
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => {
+                        setNote("");
+                        setDispute({
+                          kind: "shift",
+                          id: shift.id,
+                          label: `Turno de ${data.names[shift.opened_by] ?? "Usuário"} · ${data.unitNames[shift.unit_id] ?? "Unidade"}`,
+                        });
+                      }}
+                    >
+                      Encerrar divergência
+                    </Button>
+                  </div>
                 </article>
               );
             })}

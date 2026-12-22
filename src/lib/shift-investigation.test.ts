@@ -1,0 +1,112 @@
+import { describe, expect, test } from "bun:test";
+import {
+  detectSignals,
+  mainDifference,
+  manausTime,
+  shiftDifferences,
+  summarizeHistory,
+  type InvestigationTransaction,
+} from "./shift-investigation";
+
+const noHistory = { closedShifts: 0, withDifference: 0, shortageTotal: 0, overageTotal: 0 };
+
+function tx(partial: Partial<InvestigationTransaction>): InvestigationTransaction {
+  return {
+    id: "t",
+    transaction_type: "income",
+    category: "Serviço",
+    payment_method: "Dinheiro",
+    amount: 50,
+    photo_url: "x",
+    created_at: "2026-12-01T20:00:00Z",
+    ...partial,
+  };
+}
+
+describe("shift investigation", () => {
+  test("the handover difference wins over the closing one", () => {
+    const d = shiftDifferences({
+      expectedOpening: 100,
+      actualOpening: 100,
+      expectedClosing: 500,
+      closingTotal: 495,
+      handoverTotal: 415,
+    });
+    expect(d).toEqual({ opening: 0, closing: -5, handover: -80 });
+    expect(mainDifference(d)).toEqual({ stage: "repasse", amount: 80, kind: "falta" });
+  });
+
+  test("no difference means nothing to chase", () => {
+    const d = shiftDifferences({
+      expectedOpening: 100,
+      actualOpening: 100,
+      expectedClosing: 300,
+      closingTotal: 300,
+      handoverTotal: null,
+    });
+    expect(mainDifference(d)).toBe(null);
+  });
+
+  test("flags a reversed cash sale with the exact missing amount, close to closing", () => {
+    const signals = detectSignals({
+      difference: { stage: "fechamento", amount: 85, kind: "falta" },
+      transactions: [
+        tx({ amount: 85, reversed_at: "2026-12-02T01:14:00Z" }),
+        tx({ id: "r", amount: 85, reverses_transaction_id: "t" }),
+        tx({ id: "o", amount: 40 }),
+      ],
+      withdrawals: [],
+      closedAt: "2026-12-02T01:28:00Z",
+      operatorName: "Ana",
+      history: noHistory,
+    });
+    const keys = signals.map((s) => s.key);
+    expect(keys.filter((k) => k === "exact_match").length).toBe(1);
+    expect(keys.includes("reversed_cash")).toBe(true);
+    const reversed = signals.find((s) => s.key === "reversed_cash");
+    expect(reversed?.text.includes("30 minutos antes do fechamento")).toBe(true);
+  });
+
+  test("a shortage equal to one banknote is flagged", () => {
+    const signals = detectSignals({
+      difference: { stage: "fechamento", amount: 100, kind: "falta" },
+      transactions: [],
+      withdrawals: [],
+      closedAt: null,
+      operatorName: "Ana",
+      history: noHistory,
+    });
+    expect(signals.some((s) => s.key === "banknote")).toBe(true);
+  });
+
+  test("a partner withdrawal booked on the safe with the missing amount is flagged", () => {
+    const signals = detectSignals({
+      difference: { stage: "fechamento", amount: 1000, kind: "falta" },
+      transactions: [],
+      withdrawals: [
+        { amount: 1000, status: "approved", source: "safe", created_at: "2026-12-01T21:45:00Z" },
+      ],
+      closedAt: null,
+      operatorName: "Duda",
+      history: noHistory,
+    });
+    const hit = signals.find((s) => s.key === "withdrawal_match");
+    expect(hit?.text.includes("saída do cofre")).toBe(true);
+  });
+
+  test("operator history counts shortages and overages separately", () => {
+    expect(
+      summarizeHistory([
+        { expected_closing_total: 100, closing_total: 100 },
+        { expected_closing_total: 100, closing_total: 80 },
+        { expected_closing_total: 100, closing_total: 70 },
+        { expected_closing_total: 100, closing_total: 100.5 },
+        { expected_closing_total: null, closing_total: null },
+      ]),
+    ).toEqual({ closedShifts: 4, withDifference: 3, shortageTotal: 50, overageTotal: 0.5 });
+  });
+
+  test("times are shown in Manaus time", () => {
+    expect(manausTime("2026-12-02T01:14:00Z")).toBe("21:14");
+  });
+});
