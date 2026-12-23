@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { SHIFT_VERDICTS_KEY } from "@/hooks/use-shift-verdicts";
 import { supabase } from "@/integrations/supabase/client";
+import { diagnosesToReview } from "@/lib/pending-work";
 import type { InvestigationFacts, InvestigationReport } from "@/lib/shift-investigation";
 import { catchUpInvestigations } from "@/lib/shift-investigation.functions";
 import { investigationTable } from "@/lib/shift-investigation-database";
+import { verdictsTable } from "@/lib/shift-verdicts-database";
 
 export const SAVED_INVESTIGATIONS_KEY = "saved-investigations";
 const RECENT_DAYS = 7;
@@ -58,6 +61,39 @@ export function useSavedInvestigations(shiftIds: string[]) {
       return byShift;
     },
   });
+}
+
+/** Todos os diagnósticos que ainda esperam a causa real; não expiram com o tempo. */
+export function useDiagnosesToReview() {
+  const reports = useQuery({
+    queryKey: [SAVED_INVESTIGATIONS_KEY, "all"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await investigationTable(supabase)
+        .select(COLUMNS)
+        .eq("status", "done")
+        .order("completed_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).map(toSaved);
+    },
+  });
+  const reviewed = useQuery({
+    queryKey: [SHIFT_VERDICTS_KEY, "reviewed"],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await verdictsTable(supabase)
+        .select("shift_id")
+        .order("decided_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).map((row) => row.shift_id);
+    },
+  });
+  return {
+    data:
+      reports.data && reviewed.data ? diagnosesToReview(reports.data, reviewed.data) : undefined,
+    isError: reports.isError || reviewed.isError,
+    error: reports.error ?? reviewed.error,
+  };
 }
 
 /** O relatório mais novo de cada turno analisado nos últimos dias. */

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useDiagnosesToReview } from "@/hooks/use-saved-investigations";
 import { supabase } from "@/integrations/supabase/client";
 import { listPendingUsers } from "@/lib/admin-users.functions";
 import {
@@ -89,17 +90,19 @@ export function usePendingWithdrawals() {
 }
 
 export function usePendingCounts(): { counts: PendingCounts; failed: boolean } {
+  const diagnoses = useDiagnosesToReview();
   const pix = usePendingPix();
   const requests = useChangeRequests();
   const users = usePendingUsers();
   const withdrawals = usePendingWithdrawals();
   return {
     counts: {
+      diagnoses: diagnoses.data?.length ?? null,
       pix: pix.data?.length ?? null,
       requests: requests.data?.requests.filter((r) => r.status === "pending").length ?? null,
       users: users.data?.length ?? null,
       withdrawals: withdrawals.data?.length ?? null,
     },
-    failed: [pix, requests, users, withdrawals].some((query) => query.isError),
+    failed: [diagnoses, pix, requests, users, withdrawals].some((query) => query.isError),
   };
 }
