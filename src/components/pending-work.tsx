@@ -1,5 +1,6 @@
 import { Inbox } from "lucide-react";
 import { ChangeRequests } from "@/components/change-requests";
+import { DiagnosesToReview } from "@/components/diagnoses-to-review";
 import { PendingWithdrawals } from "@/components/pending-withdrawals";
 import { PixApprovals } from "@/components/pix-approvals";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { usePendingCounts } from "@/hooks/use-pending-work";
 import { PENDING_KINDS, pendingTotal, type PendingKind } from "@/lib/pending-work";
 
 const SECTIONS: Record<PendingKind, () => React.ReactNode> = {
+  diagnoses: () => <DiagnosesToReview />,
   requests: () => <ChangeRequests />,
   users: () => <UserApprovals />,
   withdrawals: () => <PendingWithdrawals />,
@@ -21,12 +23,12 @@ export function PendingWork() {
   const { counts } = usePendingCounts();
   return (
     <div className="space-y-4">
-      <nav aria-label="Ir para" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <nav aria-label="Ir para" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {PENDING_KINDS.map(({ kind, label }) => (
           <button
             key={kind}
             type="button"
-            className="surface-panel cursor-pointer p-3 text-left hover:border-primary"
+            className="surface-panel cursor-pointer p-3 text-left first:col-span-2 hover:border-primary sm:first:col-span-1"
             onClick={() =>
               document
                 .getElementById(sectionId(kind))

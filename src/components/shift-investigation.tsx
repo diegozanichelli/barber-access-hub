@@ -43,6 +43,7 @@ function differenceLabel(facts: InvestigationFacts): string {
 /** Risco e conclusão de um relatório guardado, para listas. */
 export function InvestigationSummary({ saved }: { saved: SavedInvestigation }) {
   const risk = RISK[saved.report.risk] ?? RISK["medio"]!;
+  const cause = [...saved.report.hypotheses].sort((a, b) => b.probability - a.probability)[0];
   return (
     <div className="mt-2 space-y-1 text-sm">
       <p className="flex flex-wrap items-center gap-2 text-xs">
@@ -52,6 +53,12 @@ export function InvestigationSummary({ saved }: { saved: SavedInvestigation }) {
         <span className="text-muted-foreground">{differenceLabel(saved.facts)}</span>
       </p>
       <p>{saved.report.headline}</p>
+      {cause ? (
+        <p>
+          <span className="text-muted-foreground">Causa mais provável, segundo a IA:</span>{" "}
+          <strong>{cause.title}</strong> ({Math.round(cause.probability)}%)
+        </p>
+      ) : null}
     </div>
   );
 }

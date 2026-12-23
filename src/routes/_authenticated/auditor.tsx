@@ -15,6 +15,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { UnitManager } from "@/components/unit-manager";
 import { UserManager } from "@/components/user-manager";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useInvestigationCatchUp } from "@/hooks/use-saved-investigations";
 import { usePendingCounts } from "@/hooks/use-pending-work";
 import { useSessionProfile } from "@/hooks/use-session-profile";
 import { pendingBadge, pendingTotal } from "@/lib/pending-work";
@@ -50,6 +51,7 @@ const SUB_TABS = "flex h-auto w-full flex-wrap justify-start gap-1";
 
 function AuditorDashboard() {
   const { data: profile } = useSessionProfile();
+  useInvestigationCatchUp();
   const { counts } = usePendingCounts();
   const badge = pendingBadge(counts);
   const [section, setSection] = useState<Section>("today");
