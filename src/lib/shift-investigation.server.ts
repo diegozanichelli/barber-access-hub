@@ -7,11 +7,14 @@ import {
 } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
+import { memorySignals } from "@/lib/investigation-memory";
+import { loadInvestigationMemory } from "@/lib/investigation-memory.server";
 import { splitExpenseDescription } from "@/lib/expense-categories";
 import {
   detectSignals,
   mainDifference,
   manausDateTime,
+  manausWeekday,
   shiftDifferences,
   summarizeHistory,
   type InvestigationFacts,
@@ -66,8 +69,14 @@ Como o caixa funciona:
 - "Troco" em Dinheiro já está embutido na venda. "Troco" em Pix significa que o cliente pagou em dinheiro e o troco saiu por Pix, então o dinheiro fica na gaveta.
 - Sangria é dinheiro levado da gaveta para o cofre da unidade. Retirada de sócio com origem "cofre" não mexe na gaveta; com origem "gaveta", mexe.
 - Lançamento com "estornado": true não conta; o lançamento "ehEstorno": true é só o registro do cancelamento.
-- A contagem é cega: quem conta não vê o valor esperado.
+- Desde 23/12/2026 a contagem é cega: quem conta não vê o valor esperado. Antes disso o saldo da gaveta aparecia na tela, então um fechamento que bateu não prova que o dinheiro estava lá.
 - "diferencas": abertura = contado − esperado na abertura; fechamento = entregue − esperado; repasse = contado por quem recebeu − entregue no fechamento. Negativo é falta, positivo é sobra.
+
+Memória (o que já aconteceu):
+- "casosAnterioresDaUnidade" são divergências anteriores desta unidade. "causaConfirmada" foi apurada pelo Auditor e vale mais que "justificativaDaEquipe", que é alegação de quem contou.
+- "causasConfirmadasNaRede" são causas apuradas em toda a rede. "diagnosticoDaIa" diz se a sua análise acertou naquele caso; aprenda com os erros.
+- Use a memória para reconhecer padrões que se repetem e diga quando um caso antigo for parecido, citando a data se ela estiver nos dados. Um precedente aumenta ou reduz a probabilidade de uma hipótese, mas nunca a comprova: os lançamentos DESTE turno valem mais.
+- Não aumente o risco de uma pessoa só por casos antigos de outras pessoas ou da unidade.
 
 Regras do diagnóstico:
 - Use somente os dados recebidos. Nunca invente horários, valores, nomes ou lançamentos. Cite horário e valor de cada lançamento que mencionar.
@@ -104,7 +113,8 @@ export async function runShiftInvestigation(
     new Date(referenceDate).getTime() - HISTORY_DAYS * 86_400_000,
   ).toISOString();
 
-  const [txRes, wdRes, countsRes, unitRes, profilesRes, historyRes] = await Promise.all([
+  const [memory, txRes, wdRes, countsRes, unitRes, profilesRes, historyRes] = await Promise.all([
+    loadInvestigationMemory(supabase, shift),
     supabase
       .from("transactions")
       .select("*")
@@ -160,14 +170,27 @@ export async function runShiftInvestigation(
   const difference = mainDifference(differences);
   const operatorName = nameOf(operatorId);
   const history = summarizeHistory(historyRes.data ?? []);
-  const signals = detectSignals({
-    difference,
-    transactions,
-    withdrawals,
-    closedAt: shift.closed_at,
-    operatorName,
-    history,
-  });
+  const signals = [
+    ...memorySignals({
+      shift,
+      transactions,
+      truncated: transactions.length >= MAX_TRANSACTIONS,
+      withdrawals,
+      attempts: memory.attempts,
+      difference,
+      appearedAt:
+        difference?.stage === "repasse" ? (handover?.created_at ?? null) : shift.opened_at,
+      unitShifts: memory.unitShifts,
+    }),
+    ...detectSignals({
+      difference,
+      transactions,
+      withdrawals,
+      closedAt: shift.closed_at,
+      operatorName,
+      history,
+    }),
+  ];
 
   const facts: InvestigationFacts = {
     unitName: unitRes.data?.name ?? "Unidade",
@@ -178,6 +201,7 @@ export async function runShiftInvestigation(
     difference,
     signals,
     transactionCount: transactions.length,
+    memory: { cases: memory.cases.length, lessons: memory.lessons.length },
   };
 
   const dossier = {
@@ -186,6 +210,7 @@ export async function runShiftInvestigation(
       situacao: shift.status,
       abertoPor: nameOf(shift.opened_by),
       abertoEm: manausDateTime(shift.opened_at),
+      diaDaSemana: manausWeekday(shift.opened_at),
       fechadoPor: shift.closed_by ? nameOf(shift.closed_by) : null,
       fechadoEm: shift.closed_at ? manausDateTime(shift.closed_at) : null,
       aberturaEsperada: Number(shift.expected_opening_total),
@@ -238,6 +263,8 @@ export async function runShiftInvestigation(
     })),
     historicoDoOperador30Dias: { operador: operatorName, ...history },
     sinais: signals.map((s) => s.text),
+    casosAnterioresDaUnidade: memory.cases,
+    causasConfirmadasNaRede: memory.lessons,
   };
 
   try {

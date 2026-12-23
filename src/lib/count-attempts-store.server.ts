@@ -9,7 +9,7 @@ type Attempt = {
   quantities: CashQuantities;
   matched: boolean;
 } & (
-  | { unitId: string; shiftId: string | null; expected: number }
+  | { unitId: string; shiftId: string | null; expected: number | null }
   // Fechamento: a conferência central do banco não devolve o esperado nem a unidade.
   | { shiftId: string; unitId?: never; expected?: never }
 );

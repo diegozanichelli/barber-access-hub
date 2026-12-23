@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { ShiftVerdictForm } from "@/components/shift-verdict-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -131,8 +132,12 @@ function Report({ result }: { result: ReportData }) {
       </details>
 
       <p className="text-xs text-muted-foreground">
-        {report.dataLimits} Este diagnóstico é uma leitura automática dos lançamentos: aponta
-        hipóteses para conferir, não é prova contra ninguém.
+        {report.dataLimits}{" "}
+        {facts.memory
+          ? `Memória usada: casos anteriores da unidade (${facts.memory.cases}) e causas confirmadas na rede (${facts.memory.lessons}). `
+          : ""}
+        Este diagnóstico é uma leitura automática dos lançamentos: aponta hipóteses para conferir,
+        não é prova contra ninguém.
       </p>
     </div>
   );
@@ -226,6 +231,10 @@ export function ShiftInvestigationButton({
             </p>
           ) : result ? (
             <Report result={result} />
+          ) : null}
+
+          {!query.isFetching && result?.ok ? (
+            <ShiftVerdictForm shiftId={shiftId} investigationId={(chosen ?? latest)?.id ?? null} />
           ) : null}
 
           {!query.isFetching && saved.length > (query.isError || result?.ok === false ? 0 : 1) ? (
