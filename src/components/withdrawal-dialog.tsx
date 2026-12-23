@@ -218,7 +218,7 @@ export function WithdrawalDialog({
                     onClick={() => setSource("drawer")}
                   >
                     <span className="text-sm font-semibold">💵 Gaveta do caixa</span>
-                    <span className="text-xs opacity-80">Em caixa: {formatBRL(drawerBalance)}</span>
+                    <span className="text-xs opacity-80">Dinheiro do turno</span>
                   </Button>
                   <Button
                     type="button"
@@ -233,12 +233,14 @@ export function WithdrawalDialog({
                 </div>
                 {exceeds ? (
                   <p className="text-xs font-semibold text-destructive">
-                    Valor acima do disponível em {sourceLabel} ({formatBRL(sourceBalance)}). Escolha
-                    outra origem ou um valor menor.
+                    Valor acima do disponível em {sourceLabel}
+                    {source === "safe" ? ` (${formatBRL(safeBalance)})` : ""}. Escolha outra origem
+                    ou um valor menor.
                   </p>
                 ) : (
                   <p className="text-xs text-muted-foreground">
-                    Vai descontar de {sourceLabel} — disponível: {formatBRL(sourceBalance)}.
+                    Vai descontar de {sourceLabel}
+                    {source === "safe" ? ` — disponível: ${formatBRL(safeBalance)}` : ""}.
                   </p>
                 )}
               </div>
