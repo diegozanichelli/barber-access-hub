@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { calculateTotal, countMatchesExpected, EMPTY_QUANTITIES } from "./cash";
+import {
+  calculateTotal,
+  countMatchesExpected,
+  exceedsCountTolerance,
+  EMPTY_QUANTITIES,
+} from "./cash";
 
 describe("calculateTotal", () => {
   test("sums Brazilian notes and coins without floating-point residue", () => {
@@ -17,6 +22,11 @@ describe("calculateTotal", () => {
   test("treats missing or invalid quantities as zero", () => {
     expect(calculateTotal({ ...EMPTY_QUANTITIES, notes_50: Number.NaN })).toBe(0);
   });
+});
+
+test("exceedsCountTolerance: centavos não são divergência, nos dois sentidos", () => {
+  expect([0, -0.02, 0.05, -0.05].some(exceedsCountTolerance)).toBe(false);
+  expect([0.06, -0.06, -950].every(exceedsCountTolerance)).toBe(true);
 });
 
 describe("countMatchesExpected", () => {

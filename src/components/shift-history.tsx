@@ -4,7 +4,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Clock3, Loader2 } from "lucid
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PeriodFilter, periodCutoff, type PeriodDays } from "@/components/period-filter";
-import { DENOMINATIONS, formatBRL } from "@/lib/cash";
+import { DENOMINATIONS, exceedsCountTolerance, formatBRL } from "@/lib/cash";
 import { differenceReason } from "@/lib/divergences";
 import { ShiftInvestigationButton } from "@/components/shift-investigation";
 import { useSavedInvestigations } from "@/hooks/use-saved-investigations";
@@ -114,9 +114,15 @@ export function ShiftHistory() {
       ? Math.round((Number(handoverCount.total_calculated) - Number(s.closing_total ?? 0)) * 100) /
         100
       : null;
-    const openingBad = Math.abs(diff) >= 0.01;
-    const shiftBad = shiftDiff !== null && Math.abs(shiftDiff) >= 0.01;
-    const handoverBad = handoverDiff !== null && Math.abs(handoverDiff) >= 0.01;
+    const openingBad = exceedsCountTolerance(diff);
+    const shiftBad = shiftDiff !== null && exceedsCountTolerance(shiftDiff);
+    const handoverBad = handoverDiff !== null && exceedsCountTolerance(handoverDiff);
+    // Arredondamento de moeda: o valor continua visível, mas não é alerta.
+    const onlyCents =
+      !openingBad &&
+      !shiftBad &&
+      !handoverBad &&
+      [diff, shiftDiff, handoverDiff].some((value) => value !== null && Math.abs(value) >= 0.01);
     const resolved = Boolean(s.resolved_at);
     const hasDifference = openingBad || shiftBad || handoverBad || s.status === "disputed";
     const bad = hasDifference && !resolved;
@@ -128,7 +134,9 @@ export function ShiftHistory() {
           ? `${differenceReason(diff)} de ${formatBRL(Math.abs(diff))} na abertura`
           : s.status === "disputed"
             ? "Sem diferença matemática — revisar status"
-            : "Sem divergência";
+            : onlyCents
+              ? "Só centavos, dentro da tolerância"
+              : "Sem divergência";
     return {
       shift: s,
       diff,
@@ -137,6 +145,7 @@ export function ShiftHistory() {
       handoverCount,
       resolved,
       hasDifference,
+      onlyCents,
       bad,
       reason,
       openingBad,
@@ -179,7 +188,7 @@ export function ShiftHistory() {
         <>
           <div className="mt-4 space-y-3 md:hidden">
             {views.map((view) => {
-              const { shift: s, resolved, hasDifference, bad, reason } = view;
+              const { shift: s, resolved, hasDifference, onlyCents, bad, reason } = view;
               return (
                 <div
                   key={s.id}
@@ -215,7 +224,7 @@ export function ShiftHistory() {
                         })}`
                       : ""}
                   </p>
-                  {hasDifference ? (
+                  {hasDifference || onlyCents ? (
                     <p
                       className={`mt-1 text-xs font-semibold ${
                         bad ? "text-destructive" : "text-muted-foreground"

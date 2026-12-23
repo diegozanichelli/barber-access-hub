@@ -26,7 +26,7 @@ import { TransactionChangeRequestDialog } from "@/components/transaction-change-
 import { WithdrawalDialog } from "@/components/withdrawal-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { formatBRL, type CashQuantities } from "@/lib/cash";
+import { exceedsCountTolerance, formatBRL, type CashQuantities } from "@/lib/cash";
 import { friendlyError } from "@/lib/errors";
 import {
   closeShiftOnServer,
@@ -227,7 +227,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
       // Quem vai receber conta às cegas, muitas vezes neste mesmo aparelho.
       setLastResult(null);
       const detail = `Esperado: ${formatBRL(expectedClosing)} · Contado: ${formatBRL(total)}`;
-      if (Math.abs(diff) < 0.005) {
+      if (!exceedsCountTolerance(diff)) {
         toast.success("Turno aguardando repasse — caixa confere", { description: detail });
       } else {
         toast.error(

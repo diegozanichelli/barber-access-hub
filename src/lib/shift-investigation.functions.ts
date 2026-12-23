@@ -31,8 +31,13 @@ export const investigateShift = createServerFn({ method: "POST" })
     await requireAuditor(context.supabase, context.userId);
     const result = await runShiftInvestigation(context.supabase, data.shiftId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await saveManualInvestigation(supabaseAdmin, data.shiftId, context.userId, result);
-    return result;
+    const savedId = await saveManualInvestigation(
+      supabaseAdmin,
+      data.shiftId,
+      context.userId,
+      result,
+    );
+    return result.ok ? { ...result, savedId } : result;
   });
 
 /**

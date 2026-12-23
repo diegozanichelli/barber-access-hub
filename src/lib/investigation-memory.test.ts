@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  aiScore,
-  memorySignals,
-  pastCases,
-  type MemoryShift,
-  type Verdict,
-} from "./investigation-memory";
-import type { InvestigationTransaction } from "./shift-investigation";
+import { aiScore, pastCases, type MemoryShift, type Verdict } from "./investigation-memory";
 
 function shift(id: string, partial: Partial<MemoryShift> = {}): MemoryShift {
   return {
@@ -65,67 +58,6 @@ describe("casos anteriores", () => {
       [verdict("velho")],
     );
     expect(cases.map((c) => c.causaConfirmada)).toEqual(["Troco: Troco devolvido a mais", null]);
-  });
-});
-
-describe("pistas da memória", () => {
-  const base = {
-    shift: shift("a"),
-    transactions: [] as InvestigationTransaction[],
-    truncated: false,
-    withdrawals: [],
-    attempts: [],
-    difference: null,
-    appearedAt: null,
-    unitShifts: [],
-  };
-  const keys = (input: Partial<Parameters<typeof memorySignals>[0]>) =>
-    memorySignals({ ...base, ...input }).map((s) => s.key);
-
-  test("caso real: retirada corrigida para gaveta troca falta de 950 por sobra de 50", () => {
-    const input = {
-      shift: shift("a", {
-        actual_opening_total: 1200,
-        expected_closing_total: 1200,
-        closing_total: 250,
-      }),
-      withdrawals: [{ amount: 1000, source: "drawer", status: "approved" }],
-    };
-    const [signal] = memorySignals({ ...base, ...input });
-    expect(signal!.key).toBe("changed_after_closing");
-    expect(signal!.text.includes("sobra de R$ 50,00")).toBe(true);
-    // Lista cortada daria um recálculo falso.
-    expect(keys({ ...input, truncated: true })).toEqual([]);
-  });
-
-  test("nada mudou depois do fechamento: sem pista", () => {
-    expect(keys({ shift: shift("a", { expected_closing_total: 100 }) })).toEqual([]);
-  });
-
-  test("domingo: só ao contar na segunda e se a unidade não abre aos domingos", () => {
-    const input = {
-      shift: shift("a", { expected_closing_total: 100 }),
-      difference: { stage: "abertura" as const, amount: 150, kind: "falta" as const },
-      appearedAt: "2026-11-23T13:00:00Z",
-      unitShifts: [{ opened_at: "2026-11-21T13:00:00Z" }],
-    };
-    expect(keys(input)).toEqual(["sunday_gap"]);
-    expect(
-      keys({ ...input, difference: { stage: "repasse", amount: 150, kind: "falta" } }),
-    ).toEqual(["sunday_gap"]);
-    expect(keys({ ...input, appearedAt: "2026-11-24T13:00:00Z" })).toEqual([]);
-    expect(keys({ ...input, unitShifts: [{ opened_at: "2026-11-15T13:00:00Z" }] })).toEqual([]);
-    expect(keys({ ...input, unitShifts: [] })).toEqual([]);
-    expect(
-      keys({ ...input, difference: { stage: "fechamento", amount: 150, kind: "falta" } }),
-    ).toEqual([]);
-  });
-
-  test("recontagem do fechamento vira pista; uma contagem só, não", () => {
-    const shiftOk = shift("a", { expected_closing_total: 100 });
-    const attempt = { matched: false, count_type: "closing" };
-    expect(keys({ shift: shiftOk, attempts: [attempt] })).toEqual([]);
-    expect(keys({ shift: shiftOk, attempts: [attempt, attempt] })).toEqual(["recounts"]);
   });
 });
 

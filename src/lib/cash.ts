@@ -53,7 +53,12 @@ export function calculateTotal(quantities: CashQuantities): number {
 export const COUNT_TOLERANCE = 0.05;
 
 export function countMatchesExpected(quantities: CashQuantities, expected: number): boolean {
-  return Math.abs(calculateTotal(quantities) - Number(expected)) <= COUNT_TOLERANCE + 1e-9;
+  return !exceedsCountTolerance(calculateTotal(quantities) - Number(expected));
+}
+
+/** Diferença grande o bastante para ser tratada como divergência. */
+export function exceedsCountTolerance(difference: number): boolean {
+  return Math.abs(difference) > COUNT_TOLERANCE + 1e-9;
 }
 
 export function formatBRL(value: number | string | null | undefined): string {

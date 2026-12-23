@@ -7,12 +7,12 @@ import {
 } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
-import { memorySignals } from "@/lib/investigation-memory";
 import { loadInvestigationMemory } from "@/lib/investigation-memory.server";
 import { splitExpenseDescription } from "@/lib/expense-categories";
 import {
   detectSignals,
   mainDifference,
+  memorySignals,
   manausDateTime,
   manausWeekday,
   shiftDifferences,

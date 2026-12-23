@@ -1,4 +1,5 @@
 import { closingPendencies } from "@/lib/closing-checklist";
+import { computeExpectedClosing, type CashWithdrawal } from "@/lib/running-cash";
 
 /**
  * Regras fixas (sem IA) que procuram, nos lançamentos de um turno, as causas
@@ -257,6 +258,71 @@ export function detectSignals(input: {
   return signals;
 }
 
+/** Pistas que dependem do que aconteceu antes ou depois do turno. */
+export function memorySignals(input: {
+  shift: {
+    actual_opening_total: number | string | null;
+    expected_closing_total: number | string | null;
+    closing_total: number | string | null;
+  };
+  transactions: InvestigationTransaction[];
+  /** Com o limite de lançamentos atingido, recalcular daria um valor falso. */
+  truncated: boolean;
+  withdrawals: CashWithdrawal[];
+  attempts: { matched: boolean; count_type: string }[];
+  difference: MainDifference | null;
+  /** Quando a diferença apareceu: abertura do turno ou contagem do repasse. */
+  appearedAt: string | null;
+  /** Turnos anteriores da unidade, para saber se ela abre caixa no domingo. */
+  unitShifts: { opened_at: string }[];
+}): Signal[] {
+  const signals: Signal[] = [];
+  const { shift, difference } = input;
+
+  if (!input.truncated && shift.expected_closing_total !== null && shift.closing_total !== null) {
+    const recorded = Number(shift.expected_closing_total);
+    const today = computeExpectedClosing(
+      shift.actual_opening_total,
+      input.transactions,
+      input.withdrawals,
+    );
+    if (Math.abs(today - recorded) >= 0.01) {
+      const left = Math.round((Number(shift.closing_total) - today) * 100) / 100;
+      signals.push({
+        key: "changed_after_closing",
+        text: `Os registros deste turno mudaram depois do fechamento: o esperado era ${brl(recorded)} e, com os lançamentos e retiradas de hoje, seria ${brl(today)}. Com isso, ${
+          Math.abs(left) < 0.01
+            ? "a diferença do fechamento desaparece"
+            : `a diferença do fechamento passa a ser ${left < 0 ? "falta" : "sobra"} de ${brl(Math.abs(left))}`
+        }.`,
+      });
+    }
+  }
+
+  const closing = input.attempts.filter((a) => a.count_type === "closing");
+  if (closing.length > 1) {
+    signals.push({
+      key: "recounts",
+      text: `O fechamento foi contado ${closing.length} vezes${closing.at(-1)!.matched ? " até bater" : ", e a última contagem não bateu"}.`,
+    });
+  }
+
+  if (
+    difference &&
+    difference.stage !== "fechamento" &&
+    input.appearedAt &&
+    manausWeekday(input.appearedAt) === "segunda-feira" &&
+    input.unitShifts.length > 0 &&
+    !input.unitShifts.some((s) => manausWeekday(s.opened_at) === "domingo")
+  ) {
+    signals.push({
+      key: "sunday_gap",
+      text: "A diferença apareceu ao contar o caixa na segunda-feira, e a unidade não abriu caixa em nenhum domingo dos 90 dias anteriores: dinheiro movimentado no domingo não teria registro.",
+    });
+  }
+  return signals;
+}
+
 export type InvestigationReport = {
   risk: "baixo" | "medio" | "alto";
   headline: string;
@@ -280,7 +346,13 @@ export type InvestigationFacts = {
 };
 
 export type InvestigationResult =
-  | { ok: true; facts: InvestigationFacts; report: InvestigationReport; generatedAt: string }
+  | {
+      ok: true;
+      facts: InvestigationFacts;
+      report: InvestigationReport;
+      generatedAt: string;
+      /** Nulo ou ausente se o relatório não foi salvo. */ savedId?: string | null;
+    }
   | { ok: false; error: string };
 
 /** Etapas que disparam a análise automática. */
