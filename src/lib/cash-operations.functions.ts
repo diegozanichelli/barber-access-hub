@@ -103,14 +103,19 @@ async function expectedOpeningTotal(supabase: SupabaseClient<Database>, unitId: 
 }
 
 /**
- * Blind preflight: only says whether the count matches. Expected totals and
- * differences deliberately stay on the authenticated server.
+ * Contagem cega: responde só se bateu ou não. O valor esperado e até o sentido
+ * da diferença (a mais/a menos) ficam no servidor, porque qualquer dica permite
+ * ajustar os números até bater. Toda tentativa é registrada para a Auditoria.
  */
 export const checkCountDivergence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => countCheckSchema.parse(data))
   .handler(async ({ context, data }) => {
+    const { recordCountAttempt } = await import("@/lib/count-attempts-store.server");
+    const quantities = data.quantities as CashQuantities;
     let expected: number;
+    let unitId: string;
+    let shiftId: string | null = null;
 
     if (data.mode === "opening") {
       const { data: profile, error: profileError } = await context.supabase
@@ -134,6 +139,7 @@ export const checkCountDivergence = createServerFn({ method: "POST" })
       if (closedError) throw closedError;
       if (!closedShifts) return { matches: true };
 
+      unitId = data.unitId;
       expected = await expectedOpeningTotal(context.supabase, data.unitId);
     } else if (data.mode === "closing") {
       const centralCheck = await context.supabase.rpc("check_shift_cash_count", {
@@ -141,25 +147,15 @@ export const checkCountDivergence = createServerFn({ method: "POST" })
         _quantities: data.quantities,
       });
       if (!centralCheck.error) {
-        if (centralCheck.data) return { matches: true };
-        // Não bateu: dizemos só se está a MENOS ou a MAIS, sem revelar o valor
-        // esperado (continua contagem cega). O número fica no servidor.
-        //
-        // shift_expected_cash é SECURITY DEFINER mas NÃO é liberada para
-        // 'authenticated' de propósito: se o atendente pudesse executá-la pelo
-        // navegador, veria o valor esperado e a contagem deixaria de ser cega.
-        // Por isso a chamada aqui usa a credencial de serviço (admin) — o valor
-        // nunca sai do servidor; só a direção (a menos/a mais) é devolvida.
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const expectedRes = await supabaseAdmin.rpc("shift_expected_cash", {
-          _shift_id: data.shiftId,
+        const matches = Boolean(centralCheck.data);
+        await recordCountAttempt({
+          shiftId: data.shiftId,
+          countType: "closing",
+          countedBy: context.userId,
+          quantities,
+          matched: matches,
         });
-        if (expectedRes.error) return { matches: false };
-        const counted = calculateTotal(data.quantities as CashQuantities);
-        return {
-          matches: false,
-          direction: counted < Number(expectedRes.data ?? 0) ? "short" : "over",
-        } as const;
+        return { matches };
       }
       if (!isMissingRpc(centralCheck.error)) throw centralCheck.error;
 
@@ -201,6 +197,8 @@ export const checkCountDivergence = createServerFn({ method: "POST" })
       if (profile?.status !== "approved" || profile.unit_id !== shift.unit_id) {
         throw new Error("Você não tem permissão para conferir este caixa.");
       }
+      unitId = shift.unit_id;
+      shiftId = data.shiftId;
       expected = computeExpectedClosing(
         shift.actual_opening_total,
         transactions ?? [],
@@ -225,15 +223,22 @@ export const checkCountDivergence = createServerFn({ method: "POST" })
       if (profile?.status !== "approved" || profile.unit_id !== pending.unit_id) {
         throw new Error("Você não tem permissão para receber este caixa.");
       }
+      unitId = pending.unit_id;
+      shiftId = data.pendingShiftId;
       expected = Number(pending.closing_total ?? 0);
     }
 
-    const counted = calculateTotal(data.quantities as CashQuantities);
-    const matches = countMatchesExpected(data.quantities as CashQuantities, expected);
-    return {
-      matches,
-      ...(matches ? {} : { direction: counted < expected ? "short" : ("over" as const) }),
-    };
+    const matches = countMatchesExpected(quantities, expected);
+    await recordCountAttempt({
+      unitId,
+      shiftId,
+      countType: data.mode,
+      countedBy: context.userId,
+      quantities,
+      expected,
+      matched: matches,
+    });
+    return { matches };
   });
 
 /** Compatibility path used only while the authoritative open_shift RPC is absent. */

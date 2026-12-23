@@ -29,6 +29,13 @@
       "when": 1797948865784,
       "tag": "0003_shift_investigations",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797997710606,
+      "tag": "0004_cash_count_attempts",
+      "breakpoints": true
     }
   ]
 }

@@ -80,7 +80,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
     mode: CountMode;
     payload: CountPayload;
     attempts: number;
-    direction?: "short" | "over" | undefined;
   } | null>(null);
 
   const shiftsQuery = useQuery({
@@ -313,7 +312,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
           mode,
           payload,
           attempts: attempt,
-          direction: "direction" in result ? result.direction : undefined,
         });
       }
     } catch (error) {
@@ -697,7 +695,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
       <DivergenceRecountDialog
         open={Boolean(pendingDivergence)}
         attempts={pendingDivergence?.attempts ?? 0}
-        direction={pendingDivergence?.direction}
         submitting={openMutation.isPending || closeMutation.isPending || handoverMutation.isPending}
         onRecount={() => {
           if (!pendingDivergence) return;
@@ -708,7 +705,8 @@ export function ShiftPanel({ userId, unitId }: Props) {
         }}
         onConfirm={confirmDivergence}
         onCancel={() => {
-          if (pendingDivergence) finishCount(pendingDivergence.mode);
+          // Cancelar não zera as tentativas: a justificativa deve citar todas.
+          setPendingDivergence(null);
         }}
       />
 
