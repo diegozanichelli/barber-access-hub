@@ -191,6 +191,9 @@ export function ShiftInvestigationButton({
   const result: InvestigationResult | undefined =
     chosen || (latest && !fresh) ? { ok: true, ...(chosen ?? latest)! } : fresh;
 
+  // A avaliação vale para o relatório que está na tela, salvo ou não.
+  const shownId = chosen?.id ?? (fresh?.ok ? fresh.savedId : latest?.id) ?? null;
+
   return (
     <>
       <Button
@@ -234,7 +237,7 @@ export function ShiftInvestigationButton({
           ) : null}
 
           {!query.isFetching && result?.ok ? (
-            <ShiftVerdictForm shiftId={shiftId} investigationId={(chosen ?? latest)?.id ?? null} />
+            <ShiftVerdictForm shiftId={shiftId} investigationId={shownId} />
           ) : null}
 
           {!query.isFetching && saved.length > (query.isError || result?.ok === false ? 0 : 1) ? (

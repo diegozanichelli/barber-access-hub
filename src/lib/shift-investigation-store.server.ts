@@ -188,14 +188,18 @@ export async function saveManualInvestigation(
   shiftId: string,
   userId: string,
   result: InvestigationResult,
-): Promise<void> {
-  if (!result.ok) return;
-  const { error } = await investigationTable(admin).insert({
-    shift_id: shiftId,
-    stage: divergenceStage(result.facts.differences) ?? "fechamento",
-    origin: "manual",
-    requested_by: userId,
-    ...doneColumns(result),
-  });
+): Promise<string | null> {
+  if (!result.ok) return null;
+  const { data, error } = await investigationTable(admin)
+    .insert({
+      shift_id: shiftId,
+      stage: divergenceStage(result.facts.differences) ?? "fechamento",
+      origin: "manual",
+      requested_by: userId,
+      ...doneColumns(result),
+    })
+    .select("id")
+    .single();
   if (error) console.error("shift investigation: report not saved", error.message);
+  return data?.id ?? null;
 }
