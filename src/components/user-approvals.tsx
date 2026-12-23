@@ -11,8 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { usePendingUsers } from "@/hooks/use-pending-work";
+import { friendlyError } from "@/lib/errors";
 import { supabase } from "@/integrations/supabase/client";
-import { approveUser, listPendingUsers, rejectUser } from "@/lib/admin-users.functions";
+import { approveUser, rejectUser } from "@/lib/admin-users.functions";
 import { ROLE_LABELS, roleRequiresUnit, type AppRole } from "@/lib/roles";
 
 const NO_UNIT = "__none__";
@@ -21,18 +23,13 @@ const APPROVABLE_ROLES: ApprovableRole[] = ["atendente", "supervisor", "socio"];
 
 export function UserApprovals() {
   const queryClient = useQueryClient();
-  const fetchPending = useServerFn(listPendingUsers);
   const approve = useServerFn(approveUser);
   const reject = useServerFn(rejectUser);
   const [drafts, setDrafts] = useState<Record<string, { role: ApprovableRole; unitId: string }>>(
     {},
   );
 
-  const { data: pending, isLoading } = useQuery({
-    queryKey: ["pending-users"],
-    queryFn: () => fetchPending(),
-    refetchInterval: 15_000,
-  });
+  const { data: pending, isLoading, isError, error } = usePendingUsers();
 
   const { data: units } = useQuery({
     queryKey: ["units"],
@@ -82,6 +79,10 @@ export function UserApprovals() {
         <div className="mt-6 flex justify-center">
           <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
         </div>
+      ) : isError ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          {friendlyError(error)}
+        </p>
       ) : (pending ?? []).length === 0 ? (
         <div className="mt-6 flex items-center gap-2 rounded-lg border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
           <CheckCircle2 className="size-4 text-primary" aria-hidden />
