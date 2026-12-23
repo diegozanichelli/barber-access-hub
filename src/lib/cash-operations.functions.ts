@@ -137,7 +137,18 @@ export const checkCountDivergence = createServerFn({ method: "POST" })
         .eq("status", "closed")
         .not("closing_total", "is", null);
       if (closedError) throw closedError;
-      if (!closedShifts) return { matches: true };
+      if (!closedShifts) {
+        await recordCountAttempt({
+          unitId: data.unitId,
+          shiftId: null,
+          countType: "opening",
+          countedBy: context.userId,
+          quantities,
+          expected: null,
+          matched: true,
+        });
+        return { matches: true };
+      }
 
       unitId = data.unitId;
       expected = await expectedOpeningTotal(context.supabase, data.unitId);

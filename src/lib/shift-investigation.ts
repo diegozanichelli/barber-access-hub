@@ -63,7 +63,7 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function brl(value: number): string {
+export function brl(value: number): string {
   return `R$ ${value.toFixed(2).replace(".", ",")}`;
 }
 
@@ -84,6 +84,12 @@ export function manausDateTime(iso: string): string {
   const day = String(date.getUTCDate()).padStart(2, "0");
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
   return `${day}/${month}/${date.getUTCFullYear()} ${manausTime(iso)}`;
+}
+
+/** Dia da semana em Manaus, por extenso. */
+export function manausWeekday(iso: string): string {
+  const date = new Date(new Date(iso).getTime() + MANAUS_OFFSET_HOURS * 3_600_000);
+  return date.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "UTC" });
 }
 
 export function shiftDifferences(input: {
@@ -269,6 +275,8 @@ export type InvestigationFacts = {
   difference: MainDifference | null;
   signals: Signal[];
   transactionCount: number;
+  /** O que a IA recebeu de memória. Ausente em relatórios antigos. */
+  memory?: { cases: number; lessons: number };
 };
 
 export type InvestigationResult =

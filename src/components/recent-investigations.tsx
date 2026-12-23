@@ -1,5 +1,6 @@
 import { Sparkles } from "lucide-react";
 import { ShiftInvestigationButton, InvestigationSummary } from "@/components/shift-investigation";
+import { useAiScore } from "@/hooks/use-shift-verdicts";
 import { useInvestigationCatchUp, useRecentInvestigations } from "@/hooks/use-saved-investigations";
 
 /**
@@ -10,6 +11,7 @@ import { useInvestigationCatchUp, useRecentInvestigations } from "@/hooks/use-sa
 export function RecentInvestigations() {
   useInvestigationCatchUp();
   const { data: groups = [] } = useRecentInvestigations();
+  const { data: score } = useAiScore();
   if (groups.length === 0) return null;
 
   return (
@@ -20,6 +22,12 @@ export function RecentInvestigations() {
       <p className="mt-1 text-sm text-muted-foreground">
         Turnos analisados nos últimos 7 dias, inclusive os que já foram repassados.
       </p>
+      {score && score.total > 0 ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Nos {score.total} casos com causa confirmada, a IA acertou {score.acertou}, acertou em
+          parte {score.parcial} e errou {score.errou}.
+        </p>
+      ) : null}
       <ul className="mt-4 space-y-3">
         {groups.map((saved) => {
           const latest = saved[0]!;
