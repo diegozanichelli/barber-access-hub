@@ -1,33 +1,18 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/cash";
 import { friendlyError } from "@/lib/errors";
-import {
-  listChangeRequestsOnServer,
-  type ChangeRequestRecord,
-  type ChangeRequestsResult,
-} from "@/lib/change-requests.functions";
+import { useChangeRequests } from "@/hooks/use-pending-work";
+import type { ChangeRequestRecord } from "@/lib/change-requests.functions";
 
 export function ChangeRequests() {
   const client = useQueryClient();
-  const listOnServer = useServerFn(listChangeRequestsOnServer);
   const [busyId, setBusyId] = useState<string>();
-  const { data, isLoading, isError, error, isFetching, refetch } = useQuery<ChangeRequestsResult>({
-    queryKey: ["transaction-change-requests"],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("list_transaction_change_requests");
-      if (error?.code === "PGRST202" || error?.message.includes("schema cache")) {
-        return listOnServer();
-      }
-      if (error) throw error;
-      return { requests: (data ?? []) as ChangeRequestRecord[], available: true };
-    },
-  });
+  const { data, isLoading, isError, error, isFetching, refetch } = useChangeRequests();
   const decision = useMutation({
     mutationFn: async ({ id, approve }: { id: string; approve: boolean }) => {
       setBusyId(id);
@@ -88,7 +73,53 @@ export function ChangeRequests() {
       </section>
     );
   const result = data ?? { requests: [], available: true };
-  const requests = result.requests;
+  const pending = result.requests.filter((r) => r.status === "pending");
+  const decided = result.requests.filter((r) => r.status !== "pending");
+  const renderRequest = (r: ChangeRequestRecord) => {
+    const snapshot = r.transaction_snapshot as {
+      amount?: number;
+      category?: string;
+    };
+    return (
+      <li key={r.id} className="py-4">
+        <div className="flex flex-wrap justify-between gap-3">
+          <div>
+            <p className="font-medium">
+              {r.action === "delete" ? "Excluir" : "Editar"} · {snapshot.category ?? "Lançamento"} ·{" "}
+              {formatBRL(snapshot.amount ?? 0)}
+            </p>
+            <p className="text-sm text-muted-foreground">Motivo: {r.reason}</p>
+            {r.action === "edit" ? (
+              <p className="text-sm">
+                Novo valor: {formatBRL(r.proposed_amount ?? 0)}
+                {r.proposed_description ? ` · ${r.proposed_description}` : ""}
+              </p>
+            ) : null}
+          </div>
+          <span className="text-xs uppercase text-muted-foreground">{r.status}</span>
+        </div>
+        {r.status === "pending" ? (
+          <div className="mt-3 flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => decision.mutate({ id: r.id, approve: true })}
+              disabled={busyId === r.id}
+            >
+              <Check className="size-4" /> Aprovar
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => decision.mutate({ id: r.id, approve: false })}
+              disabled={busyId === r.id}
+            >
+              <X className="size-4" /> Recusar
+            </Button>
+          </div>
+        ) : null}
+      </li>
+    );
+  };
   return (
     <section className="surface-panel p-5">
       <h2 className="text-lg">Solicitações de edição e exclusão</h2>
@@ -100,56 +131,22 @@ export function ChangeRequests() {
             para liberar pedidos de edição e exclusão aos colaboradores.
           </p>
         </div>
-      ) : requests.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">Nenhuma solicitação.</p>
       ) : (
-        <ul className="mt-3 divide-y divide-border/60">
-          {requests.map((r) => {
-            const snapshot = r.transaction_snapshot as {
-              amount?: number;
-              category?: string;
-            };
-            return (
-              <li key={r.id} className="py-4">
-                <div className="flex flex-wrap justify-between gap-3">
-                  <div>
-                    <p className="font-medium">
-                      {r.action === "delete" ? "Excluir" : "Editar"} ·{" "}
-                      {snapshot.category ?? "Lançamento"} · {formatBRL(snapshot.amount ?? 0)}
-                    </p>
-                    <p className="text-sm text-muted-foreground">Motivo: {r.reason}</p>
-                    {r.action === "edit" ? (
-                      <p className="text-sm">
-                        Novo valor: {formatBRL(r.proposed_amount ?? 0)}
-                        {r.proposed_description ? ` · ${r.proposed_description}` : ""}
-                      </p>
-                    ) : null}
-                  </div>
-                  <span className="text-xs uppercase text-muted-foreground">{r.status}</span>
-                </div>
-                {r.status === "pending" ? (
-                  <div className="mt-3 flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => decision.mutate({ id: r.id, approve: true })}
-                      disabled={busyId === r.id}
-                    >
-                      <Check className="size-4" /> Aprovar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => decision.mutate({ id: r.id, approve: false })}
-                      disabled={busyId === r.id}
-                    >
-                      <X className="size-4" /> Recusar
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {pending.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">Nenhuma solicitação aguardando.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-border/60">{pending.map(renderRequest)}</ul>
+          )}
+          {decided.length > 0 ? (
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">
+                Já decididas ({decided.length})
+              </summary>
+              <ul className="divide-y divide-border/60">{decided.map(renderRequest)}</ul>
+            </details>
+          ) : null}
+        </>
       )}
     </section>
   );

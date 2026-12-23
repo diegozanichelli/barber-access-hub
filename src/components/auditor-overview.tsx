@@ -18,6 +18,7 @@ import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
 import { differenceReason, explainShiftDivergence } from "@/lib/divergences";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorData } from "@/hooks/use-auditor-data";
+import { PendingSummary } from "@/components/pending-work";
 import { RecentInvestigations } from "@/components/recent-investigations";
 import { InvestigationSummary, ShiftInvestigationButton } from "@/components/shift-investigation";
 import { useSavedInvestigations } from "@/hooks/use-saved-investigations";
@@ -35,9 +36,11 @@ const STATUS_LABEL: Record<string, string> = {
 export function AuditorOverview({
   onViewTransactions,
   onViewShifts,
+  onViewPending,
 }: {
   onViewTransactions?: (unitId: string) => void;
   onViewShifts?: () => void;
+  onViewPending: () => void;
 }) {
   const { data, isLoading } = useAuditorData();
   const { data: investigations } = useSavedInvestigations(
@@ -341,6 +344,8 @@ export function AuditorOverview({
           ) : null}
         </section>
       ) : null}
+
+      <PendingSummary onOpen={onViewPending} />
 
       <RecentInvestigations />
 

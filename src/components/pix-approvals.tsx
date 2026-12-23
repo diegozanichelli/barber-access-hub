@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,19 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatBRL } from "@/lib/cash";
 import { friendlyError } from "@/lib/errors";
 import { useAuditorReferences } from "@/hooks/use-auditor-data";
-
-type PendingPix = {
-  id: string;
-  unit_id: string;
-  user_id: string;
-  amount: number;
-  category: string;
-  client_name: string | null;
-  description: string | null;
-  photo_url: string | null;
-  created_at: string;
-  transaction_type: string;
-};
+import { usePendingPix } from "@/hooks/use-pending-work";
 
 /** Dia local (YYYY-MM-DD) de uma data ISO, para filtrar e agrupar por dia. */
 function localDay(iso: string): string {
@@ -38,25 +26,7 @@ export function PixApprovals({ unitId }: { unitId?: string }) {
   const [day, setDay] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const { data: pending, isLoading } = useQuery({
-    queryKey: ["pix-approvals", unitId ?? "all"],
-    refetchInterval: 30_000,
-    queryFn: async () => {
-      let query = supabase
-        .from("transactions")
-        .select(
-          "id, unit_id, user_id, amount, category, client_name, description, photo_url, created_at, transaction_type",
-        )
-        .eq("payment_method", "Pix")
-        .eq("pix_status", "pending")
-        .is("reversed_at", null)
-        .order("created_at", { ascending: false });
-      if (unitId) query = query.eq("unit_id", unitId);
-      const { data, error } = await query;
-      if (error) throw error;
-      return (data ?? []) as PendingPix[];
-    },
-  });
+  const { data: pending, isLoading, isError, error } = usePendingPix(unitId);
 
   const filtered = useMemo(() => {
     const list = pending ?? [];
@@ -174,6 +144,10 @@ export function PixApprovals({ unitId }: { unitId?: string }) {
         <div className="mt-6 flex justify-center">
           <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
         </div>
+      ) : isError ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">
+          {friendlyError(error)}
+        </p>
       ) : filtered.length === 0 ? (
         <div className="mt-6 flex items-center gap-2 rounded-lg border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
           <CheckCircle2 className="size-4 text-primary" aria-hidden />
