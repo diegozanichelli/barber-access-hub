@@ -80,7 +80,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
     mode: CountMode;
     payload: CountPayload;
     attempts: number;
-    direction?: "short" | "over" | undefined;
   } | null>(null);
 
   const shiftsQuery = useQuery({
@@ -141,6 +140,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
     },
   });
 
+  /** Só para regras internas: mostrar este valor entrega a contagem do fechamento. */
   const runningCash = useMemo(
     () =>
       openShift
@@ -224,7 +224,8 @@ export function ShiftPanel({ userId, unitId }: Props) {
       finishCount("closing");
       setCalcMode(null);
       setConfirmClose(false);
-      setLastResult({ label: "Turno enviado para repasse com", total });
+      // Quem vai receber conta às cegas, muitas vezes neste mesmo aparelho.
+      setLastResult(null);
       const detail = `Esperado: ${formatBRL(expectedClosing)} · Contado: ${formatBRL(total)}`;
       if (Math.abs(diff) < 0.005) {
         toast.success("Turno aguardando repasse — caixa confere", { description: detail });
@@ -313,7 +314,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
           mode,
           payload,
           attempts: attempt,
-          direction: "direction" in result ? result.direction : undefined,
         });
       }
     } catch (error) {
@@ -385,7 +385,7 @@ export function ShiftPanel({ userId, unitId }: Props) {
 
   return (
     <>
-      {openShift && isOverLimit(runningCash) ? <CashLimitBanner runningCash={runningCash} /> : null}
+      {openShift && isOverLimit(runningCash) ? <CashLimitBanner /> : null}
 
       {openShift ? <ShiftReminderBanner openedAt={openShift.opened_at} userId={userId} /> : null}
 
@@ -412,18 +412,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Abertura esperada</dt>
                 <dd>{formatBRL(openShift.expected_opening_total)}</dd>
-              </div>
-              <div className="flex justify-between border-t border-border/60 pt-2">
-                <dt className="text-muted-foreground">Dinheiro em caixa agora</dt>
-                <dd
-                  className={
-                    isOverLimit(runningCash)
-                      ? "font-semibold text-destructive"
-                      : "font-semibold text-primary"
-                  }
-                >
-                  {formatBRL(runningCash)}
-                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Cofre da unidade (acumulado)</dt>
@@ -697,7 +685,6 @@ export function ShiftPanel({ userId, unitId }: Props) {
       <DivergenceRecountDialog
         open={Boolean(pendingDivergence)}
         attempts={pendingDivergence?.attempts ?? 0}
-        direction={pendingDivergence?.direction}
         submitting={openMutation.isPending || closeMutation.isPending || handoverMutation.isPending}
         onRecount={() => {
           if (!pendingDivergence) return;
@@ -708,7 +695,8 @@ export function ShiftPanel({ userId, unitId }: Props) {
         }}
         onConfirm={confirmDivergence}
         onCancel={() => {
-          if (pendingDivergence) finishCount(pendingDivergence.mode);
+          // Cancelar não zera as tentativas: a justificativa deve citar todas.
+          setPendingDivergence(null);
         }}
       />
 

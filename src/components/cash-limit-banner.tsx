@@ -1,7 +1,6 @@
 import { AlertTriangle } from "lucide-react";
-import { formatBRL } from "@/lib/cash";
 
-export function CashLimitBanner({ runningCash }: { runningCash: number }) {
+export function CashLimitBanner() {
   return (
     <div
       role="alert"
@@ -12,7 +11,7 @@ export function CashLimitBanner({ runningCash }: { runningCash: number }) {
         <p className="text-sm font-semibold leading-snug">
           ⚠️ Limite de Segurança Excedido (Caixa &gt; R$ 1.000). Realizar Sangria imediatamente.
           <span className="mt-0.5 block text-xs font-normal opacity-90">
-            Caixa atual: {formatBRL(runningCash)}
+            Conte o dinheiro da gaveta e leve o excedente para o cofre.
           </span>
         </p>
       </div>
