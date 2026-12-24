@@ -31,6 +31,8 @@ export function DivergenceRecountDialog({
 }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  // Na primeira vez o destaque é recontar; depois, seguir em frente.
+  const recounted = attempts > 1;
   const validReason = reason.trim().length >= 10;
 
   useEffect(() => {
@@ -49,16 +51,23 @@ export function DivergenceRecountDialog({
           </div>
           <DialogTitle className="text-destructive">A contagem não confere</DialogTitle>
           <DialogDescription>
-            Conte novamente todas as cédulas e moedas. O valor esperado e a diferença não são
-            exibidos, nem se falta ou sobra dinheiro.
+            Conte de novo todas as cédulas e moedas, com calma. O sistema não mostra o valor
+            esperado, nem se falta ou sobra dinheiro.
           </DialogDescription>
         </DialogHeader>
 
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
           <strong>Tentativa {attempts}</strong>
           <p className="mt-1 text-xs text-muted-foreground">
-            Errar e recontar é normal: refaça com calma, quantas vezes precisar. Cada tentativa fica
-            registrada para a Auditoria.
+            Cada tentativa fica registrada para a Auditoria.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-border/60 bg-muted/40 p-3 text-sm">
+          <strong>Recontou e deu o mesmo valor?</strong>
+          <p className="mt-1 text-muted-foreground">
+            Não precisa bater para continuar. Toque em “Continuar com justificativa” e escreva o que
+            pode ter acontecido. Não mude a contagem só para tentar acertar.
           </p>
         </div>
 
@@ -72,7 +81,7 @@ export function DivergenceRecountDialog({
               rows={4}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Explique por que a contagem divergente deve ser confirmada…"
+              placeholder="Ex.: contei três vezes e deu o mesmo valor. Não sei o motivo."
             />
             <p
               className={validReason ? "text-xs text-muted-foreground" : "text-xs text-destructive"}
@@ -83,26 +92,30 @@ export function DivergenceRecountDialog({
         ) : null}
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button type="button" variant="outline" disabled={submitting} onClick={onRecount}>
+          <Button
+            type="button"
+            variant={recounted || confirming ? "outline" : "default"}
+            disabled={submitting}
+            onClick={onRecount}
+          >
             <RefreshCw /> Recontar o dinheiro
           </Button>
           {confirming ? (
             <Button
               type="button"
-              variant="destructive"
               disabled={!validReason || submitting}
               onClick={() => onConfirm(reason.trim())}
             >
-              Confirmar divergência
+              Confirmar contagem
             </Button>
           ) : (
             <Button
               type="button"
-              variant="destructive"
+              variant={recounted ? "default" : "outline"}
               disabled={submitting}
               onClick={() => setConfirming(true)}
             >
-              Confirmar mesmo assim
+              Continuar com justificativa
             </Button>
           )}
         </DialogFooter>

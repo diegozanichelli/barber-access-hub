@@ -26,7 +26,7 @@ import { TransactionChangeRequestDialog } from "@/components/transaction-change-
 import { WithdrawalDialog } from "@/components/withdrawal-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { exceedsCountTolerance, formatBRL, type CashQuantities } from "@/lib/cash";
+import { formatBRL, type CashQuantities } from "@/lib/cash";
 import { friendlyError } from "@/lib/errors";
 import {
   closeShiftOnServer,
@@ -35,7 +35,6 @@ import {
   receiveHandoverOnServer,
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
-import { deservesInvestigation } from "@/lib/shift-investigation";
 import { autoInvestigateShift } from "@/lib/shift-investigation.functions";
 import { closingPendencies } from "@/lib/closing-checklist";
 
@@ -214,29 +213,20 @@ export function ShiftPanel({ userId, unitId }: Props) {
       });
       return {
         shiftId: openShift.id,
-        total: Number(result.total ?? payload.total),
-        expectedClosing: Number(result.expected),
-        diff: Number(result.difference ?? 0),
+        investigate: result.investigate,
       };
     },
-    onSuccess: ({ shiftId, total, expectedClosing, diff }) => {
-      if (deservesInvestigation(diff)) requestInvestigation(shiftId);
+    onSuccess: ({ shiftId, investigate }) => {
+      if (investigate) requestInvestigation(shiftId);
       finishCount("closing");
       setCalcMode(null);
       setConfirmClose(false);
-      // Quem vai receber conta às cegas, muitas vezes neste mesmo aparelho.
+      // Quem vai receber conta às cegas, muitas vezes neste mesmo aparelho:
+      // nem valor nem diferença podem aparecer até o repasse.
       setLastResult(null);
-      const detail = `Esperado: ${formatBRL(expectedClosing)} · Contado: ${formatBRL(total)}`;
-      if (!exceedsCountTolerance(diff)) {
-        toast.success("Turno aguardando repasse — caixa confere", { description: detail });
-      } else {
-        toast.error(
-          diff > 0
-            ? `Sobra de ${formatBRL(diff)} no fechamento`
-            : `Falta de ${formatBRL(Math.abs(diff))} no fechamento`,
-          { description: `${detail}. A Auditoria foi notificada.`, duration: 10000 },
-        );
-      }
+      toast.success("Caixa fechado, aguardando repasse", {
+        description: "Quem receber vai contar o dinheiro de novo.",
+      });
       invalidateShift();
     },
     onError: (error: Error) =>

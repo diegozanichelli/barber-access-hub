@@ -10,6 +10,7 @@ import {
   type CashQuantities,
 } from "@/lib/cash";
 import { computeExpectedClosing } from "@/lib/running-cash";
+import { deservesInvestigation } from "@/lib/shift-investigation";
 
 const quantity = z.number().int().min(0).max(1_000_000);
 const quantitiesSchema = z.object({
@@ -329,6 +330,11 @@ export const openShiftOnServer = createServerFn({ method: "POST" })
     return { shiftId: shift.id, total, mode: "compatibility" as const };
   });
 
+/** O repasse ainda será contado às cegas: valor e sentido da diferença não saem do servidor. */
+function closedResult(difference: number) {
+  return { investigate: deservesInvestigation(difference) };
+}
+
 /**
  * Closes through the authoritative RPC when available. While a connected
  * Lovable database still exposes the legacy signature, values are recomputed
@@ -344,17 +350,8 @@ export const closeShiftOnServer = createServerFn({ method: "POST" })
       ...(data.notes ? { _notes: data.notes } : {}),
     });
     if (!current.error) {
-      const result = (current.data ?? {}) as {
-        total?: number;
-        expected?: number;
-        difference?: number;
-      };
-      return {
-        total: Number(result.total ?? calculateTotal(data.quantities as CashQuantities)),
-        expected: Number(result.expected ?? 0),
-        difference: Number(result.difference ?? 0),
-        mode: "current" as const,
-      };
+      const result = (current.data ?? {}) as { difference?: number };
+      return closedResult(Number(result.difference ?? 0));
     }
     if (!isMissingRpc(current.error)) throw current.error;
 
@@ -392,12 +389,7 @@ export const closeShiftOnServer = createServerFn({ method: "POST" })
     });
     if (legacy.error) throw legacy.error;
 
-    return {
-      total,
-      expected,
-      difference: Math.round((total - expected + Number.EPSILON) * 100) / 100,
-      mode: "legacy" as const,
-    };
+    return closedResult(total - expected);
   });
 
 /** Compatibility dispatcher for current and legacy receive_handover RPCs. */
