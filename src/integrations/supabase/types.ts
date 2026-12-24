@@ -67,6 +67,61 @@ export type Database = {
         }
         Relationships: []
       }
+      cash_count_attempts: {
+        Row: {
+          count_type: string
+          counted_by: string
+          counted_total: number
+          created_at: string
+          expected_total: number | null
+          id: string
+          matched: boolean
+          quantities: NonNullable<Json>
+          shift_id: string | null
+          unit_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          count_type: string
+          counted_by: string
+          counted_total: number
+          created_at?: string
+          expected_total?: number | null
+          id?: string
+          matched: boolean
+          quantities: NonNullable<Json>
+          shift_id?: string | null
+          unit_id: string
+        }
+        Update: {
+          count_type?: string
+          counted_by?: string
+          counted_total?: number
+          created_at?: string
+          expected_total?: number | null
+          id?: string
+          matched?: boolean
+          quantities?: NonNullable<Json>
+          shift_id?: string | null
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_count_attempts_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_count_attempts_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "units"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cash_counts: {
         Row: {
           coins_005: number
@@ -349,6 +404,112 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      shift_investigations: {
+        Row: {
+          attempts: number
+          completed_at: string | null
+          created_at: string
+          error: string | null
+          facts: Json | null
+          id: string
+          origin: string
+          report: Json | null
+          requested_by: string | null
+          risk: string | null
+          shift_id: string
+          stage: string
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          facts?: Json | null
+          id?: string
+          origin: string
+          report?: Json | null
+          requested_by?: string | null
+          risk?: string | null
+          shift_id: string
+          stage: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          facts?: Json | null
+          id?: string
+          origin?: string
+          report?: Json | null
+          requested_by?: string | null
+          risk?: string | null
+          shift_id?: string
+          stage?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_investigations_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_verdicts: {
+        Row: {
+          ai_result: string
+          cause: string
+          decided_at: string
+          decided_by: string
+          investigation_id: string | null
+          note: string
+          shift_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_result: string
+          cause: string
+          decided_at?: string
+          decided_by: string
+          investigation_id?: string | null
+          note: string
+          shift_id: string
+        }
+        Update: {
+          ai_result?: string
+          cause?: string
+          decided_at?: string
+          decided_by?: string
+          investigation_id?: string | null
+          note?: string
+          shift_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_verdicts_investigation_id_fkey"
+            columns: ["investigation_id"]
+            isOneToOne: false
+            referencedRelation: "shift_investigations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_verdicts_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: true
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       shifts: {
         Row: {
