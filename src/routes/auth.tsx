@@ -17,12 +17,18 @@ import {
 } from "@/components/ui/select";
 import { destinationForAccess, resolveAccessState } from "@/lib/access";
 import { friendlyError } from "@/lib/errors";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { ROLE_LABELS, roleRequiresUnit, type AppRole } from "@/lib/roles";
 import { listSignupUnits } from "@/lib/units.functions";
 
 const SIGNUP_ROLES: AppRole[] = ["atendente", "supervisor", "socio"];
 
 export const Route = createFileRoute("/auth")({
+  // `next` leva de volta ao pedido de conexão de um assistente depois do login.
+  validateSearch: (search: Record<string, unknown>): { next?: string } => {
+    const next = oauthReturnPath(search["next"]);
+    return next === "/" ? {} : { next };
+  },
   head: () => ({
     meta: [
       { title: "Entrar | Caixa Grupo Roots - Auditoria de Caixa" },
@@ -50,6 +56,7 @@ async function routeForCurrentUser(): Promise<string | null> {
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
   const [loading, setLoading] = useState(false);
 
   const [email, setEmail] = useState("");
@@ -66,12 +73,13 @@ function AuthPage() {
   useEffect(() => {
     void routeForCurrentUser()
       .then((to) => {
-        if (to) navigate({ to, replace: true });
+        if (to && next) window.location.replace(next);
+        else if (to) navigate({ to, replace: true });
       })
       .catch((error: unknown) => {
         toast.error("Não foi possível verificar a sessão", { description: friendlyError(error) });
       });
-  }, [navigate]);
+  }, [navigate, next]);
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
@@ -80,6 +88,10 @@ function AuthPage() {
     if (error) {
       setLoading(false);
       toast.error("Não foi possível entrar", { description: error.message });
+      return;
+    }
+    if (next) {
+      window.location.replace(next);
       return;
     }
     try {
@@ -107,7 +119,9 @@ function AuthPage() {
       email,
       password,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: next
+          ? new URL(next, window.location.origin).href
+          : window.location.origin,
         data: {
           full_name: fullName,
           unit_id: roleRequiresUnit(requestedRole) ? unitId : null,

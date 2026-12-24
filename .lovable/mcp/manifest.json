@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "sdk_version": "3.7.3",
+  "path": "/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://xoiqihvdqrzzeoehlnit.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "caixa-roots-tree",
+      "version": "0.1.0",
+      "title": "Caixa Roots Tree"
+    },
+    "tools": [
+      {
+        "name": "get_my_access",
+        "title": "Meu acesso",
+        "description": "Mostra quem está conectado: nome, papel (atendente, supervisor, sócio ou auditor) e unidade vinculada.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_units",
+        "title": "Listar unidades",
+        "description": "Lista as unidades (barbearias) da rede que o usuário conectado pode ver.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_shifts",
+        "title": "Listar turnos",
+        "description": "Lista turnos de caixa (abertos ou fechados), do mais recente ao mais antigo, com unidade e horários. Os totais contado e esperado só aparecem para o auditor, e apenas em turnos já fechados.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "unit_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filtra por unidade (id de list_units)."
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ],
+              "description": "Filtra por turno aberto ou fechado."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "Máximo de turnos (padrão 50)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_transactions",
+        "title": "Listar lançamentos",
+        "description": "Lista lançamentos do caixa (vendas, despesas, sangrias, trocos e estornos), do mais recente ao mais antigo. As datas são dias no horário de Manaus. Só o auditor recebe lançamentos de turnos ainda abertos; os demais papéis veem apenas turnos fechados.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shift_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filtra por turno (id de list_shifts)."
+            },
+            "unit_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Filtra por unidade (id de list_units)."
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Primeiro dia, AAAA-MM-DD (horário de Manaus)."
+            },
+            "to": {
+              "$ref": "#/properties/from",
+              "description": "Último dia, AAAA-MM-DD (horário de Manaus)."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "Máximo de lançamentos (padrão 100)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
