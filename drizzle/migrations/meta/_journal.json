@@ -43,6 +43,13 @@
       "when": 1797998327668,
       "tag": "0005_shift_verdicts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798132286727,
+      "tag": "0006_off_shift_movements",
+      "breakpoints": true
     }
   ]
 }

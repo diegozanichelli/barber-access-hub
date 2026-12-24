@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { diagnosesToReview, pendingBadge, pendingTotal } from "./pending-work";
 
-const none = { diagnoses: 0, requests: 0, users: 0, withdrawals: 0, pix: 0 };
+const none = { movements: 0, diagnoses: 0, requests: 0, users: 0, withdrawals: 0, pix: 0 };
 
 test("soma todas as filas", () => {
-  expect(pendingTotal({ diagnoses: 3, requests: 1, users: 2, withdrawals: 14, pix: 308 })).toBe(
-    328,
-  );
+  expect(
+    pendingTotal({ diagnoses: 3, movements: 2, requests: 1, users: 2, withdrawals: 14, pix: 308 }),
+  ).toBe(330);
 });
 
 test("selo some em zero e limita números grandes", () => {

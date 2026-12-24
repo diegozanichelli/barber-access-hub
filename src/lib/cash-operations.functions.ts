@@ -10,6 +10,8 @@ import {
   type CashQuantities,
 } from "@/lib/cash";
 import { computeExpectedClosing } from "@/lib/running-cash";
+import { movementsSchema } from "@/lib/off-shift-movements";
+import { movementsClient } from "@/lib/off-shift-movements-database";
 import { deservesInvestigation } from "@/lib/shift-investigation";
 
 const quantity = z.number().int().min(0).max(1_000_000);
@@ -44,6 +46,7 @@ const receiveHandoverSchema = z.object({
   pendingShiftId: z.string().uuid(),
   quantities: quantitiesSchema,
   notes: z.string().trim().max(500),
+  movements: movementsSchema.default([]),
 });
 
 const countCheckSchema = z.discriminatedUnion("mode", [
@@ -397,11 +400,25 @@ export const receiveHandoverOnServer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data: unknown) => receiveHandoverSchema.parse(data))
   .handler(async ({ context, data }) => {
-    const current = await context.supabase.rpc("receive_handover", {
-      _pending_shift_id: data.pendingShiftId,
-      _quantities: data.quantities,
-      ...(data.notes ? { _notes: data.notes } : {}),
-    });
+    const receive = () =>
+      context.supabase.rpc("receive_handover", {
+        _pending_shift_id: data.pendingShiftId,
+        _quantities: data.quantities,
+        ...(data.notes ? { _notes: data.notes } : {}),
+      });
+    let current: Awaited<ReturnType<typeof receive>>;
+    if (data.movements.length > 0) {
+      current = await movementsClient(context.supabase).rpc("receive_handover_with_movements", {
+        _pending_shift_id: data.pendingShiftId,
+        _quantities: data.quantities,
+        _notes: data.notes,
+        _movements: data.movements,
+      });
+      // Sem a migração o repasse não pode travar; os movimentos seguem na observação.
+      if (isMissingRpc(current.error)) current = await receive();
+    } else {
+      current = await receive();
+    }
     if (!current.error) {
       const result = (current.data ?? {}) as {
         shift_id?: string;

@@ -189,6 +189,26 @@ describe("pistas da memória", () => {
     expect(keys({ ...input, truncated: true })).toEqual([]);
   });
 
+  test("venda com o caixa fechado, lançada depois, não mexe no fechamento", () => {
+    const sale: InvestigationTransaction = {
+      id: "t1",
+      transaction_type: "income",
+      category: "Serviços",
+      payment_method: "Dinheiro",
+      amount: 80,
+      photo_url: null,
+      created_at: "2026-12-24T04:05:46.5+00:00",
+    };
+    const shift = {
+      ...closed({ expected_closing_total: 100 }),
+      closed_at: "2026-12-24T04:05:45.123456+00:00",
+    };
+    expect(keys({ shift, transactions: [sale] })).toEqual([]);
+    expect(
+      keys({ shift, transactions: [{ ...sale, created_at: "2026-12-24T03:00:00+00:00" }] }),
+    ).toEqual(["changed_after_closing"]);
+  });
+
   test("nada mudou depois do fechamento: sem pista", () => {
     expect(keys({ shift: closed({ expected_closing_total: 100 }) })).toEqual([]);
   });

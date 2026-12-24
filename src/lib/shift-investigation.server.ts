@@ -70,6 +70,7 @@ Como o caixa funciona:
 - Sangria é dinheiro levado da gaveta para o cofre da unidade. Retirada de sócio com origem "cofre" não mexe na gaveta; com origem "gaveta", mexe.
 - Lançamento com "estornado": true não conta; o lançamento "ehEstorno": true é só o registro do cancelamento.
 - Desde 23/12/2026 a contagem é cega: quem conta não vê o valor esperado. Antes disso o saldo da gaveta aparecia na tela, então um fechamento que bateu não prova que o dinheiro estava lá.
+- Descrição que começa com "Com o caixa fechado:" é venda ou despesa feita depois do fechamento e aprovada pelo Auditor: não entra no fechamento deste turno, mas explica a diferença do repasse. Na observação da contagem, "Com o caixa fechado:" é só o que a equipe informou, ainda a conferir.
 - "diferencas": abertura = contado − esperado na abertura; fechamento = entregue − esperado; repasse = contado por quem recebeu − entregue no fechamento. Negativo é falta, positivo é sobra.
 
 Memória (o que já aconteceu):

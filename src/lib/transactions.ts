@@ -1,15 +1,9 @@
+import { INCOME_CATEGORIES } from "@/lib/income-categories";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { EXPENSE_CATEGORIES } from "./expense-categories";
 
-export const INCOME_CATEGORIES = [
-  "Bebida",
-  "Assinatura Nova",
-  "Renovação",
-  "Upgrade",
-  "Serviços",
-  "Produtos",
-] as const;
+export { INCOME_CATEGORIES };
 export const PAYMENT_METHODS = ["Pix", "Crédito", "Débito", "Dinheiro", "Cellcoins"] as const;
 
 export type IncomeCategory = (typeof INCOME_CATEGORIES)[number];

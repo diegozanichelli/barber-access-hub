@@ -264,6 +264,7 @@ export function memorySignals(input: {
     actual_opening_total: number | string | null;
     expected_closing_total: number | string | null;
     closing_total: number | string | null;
+    closed_at?: string | null;
   };
   transactions: InvestigationTransaction[];
   /** Com o limite de lançamentos atingido, recalcular daria um valor falso. */
@@ -283,7 +284,11 @@ export function memorySignals(input: {
     const recorded = Number(shift.expected_closing_total);
     const today = computeExpectedClosing(
       shift.actual_opening_total,
-      input.transactions,
+      // Venda ou despesa com o caixa fechado é lançada depois, neste turno, mas
+      // o dinheiro nunca esteve nesta gaveta antes do fechamento.
+      input.transactions.filter(
+        (t) => !shift.closed_at || Date.parse(t.created_at) <= Date.parse(shift.closed_at),
+      ),
       input.withdrawals,
     );
     if (Math.abs(today - recorded) >= 0.01) {
