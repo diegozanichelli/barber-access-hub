@@ -630,23 +630,32 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
 
                 {hasCash ? (
                   <>
-                    <p className="rounded-lg border border-destructive/60 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
-                      🚨 ATENÇÃO: No valor do pagamento em dinheiro digite EXATAMENTE o que entra no
-                      caixa. Se o cliente pagou com nota maior, informe abaixo quanto ele entregou.
-                    </p>
+                    <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm">
+                      <p className="font-semibold">Precisa devolver troco? Pode ser no Pix!</p>
+                      <p>
+                        No valor do pagamento, informe apenas o valor da venda. No campo abaixo,
+                        informe quanto o cliente entregou para escolher o troco em <strong>Pix</strong>,
+                        em <strong>Dinheiro</strong> ou <strong>Dividido (Dinheiro + Pix)</strong>.
+                      </p>
+                    </div>
 
                     <div className="space-y-2 rounded-lg border border-border/60 p-3">
                       <Label htmlFor="tx-received">
-                        Quanto o cliente entregou em dinheiro? (opcional)
+                        Quanto o cliente entregou em dinheiro?
                       </Label>
                       <Input
                         id="tx-received"
                         className="h-12 text-lg"
                         inputMode="decimal"
+                        aria-describedby="tx-received-help"
                         value={cashReceived}
                         onChange={(e) => setCashReceived(e.target.value)}
                         placeholder="0,00"
                       />
+                      <p id="tx-received-help" className="text-xs text-muted-foreground">
+                        Preencha para calcular o troco e escolher Pix ou dinheiro. Se não houver
+                        troco, pode deixar em branco.
+                      </p>
                       {changeInvalid ? (
                         <p className="text-xs font-semibold text-destructive">
                           O valor entregue não pode ser menor que {formatBRL(cashAmount)}.
