@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import {
+  OffShiftMovementsForm,
+  readMovementDrafts,
+  type ClosedPeriod,
+  type MovementDraft,
+  type MovementWithFile,
+} from "@/components/off-shift-movements-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,7 +24,9 @@ type Props = {
   attempts: number;
   submitting?: boolean;
   onRecount: () => void;
-  onConfirm: (reason: string) => void;
+  /** Só no repasse: dias em que o caixa esteve fechado. */
+  closedPeriod?: ClosedPeriod | null;
+  onConfirm: (reason: string, movements: MovementWithFile[]) => void;
   onCancel: () => void;
 };
 
@@ -25,26 +34,40 @@ export function DivergenceRecountDialog({
   open,
   attempts,
   submitting,
+  closedPeriod,
   onRecount,
   onConfirm,
   onCancel,
 }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  const [drafts, setDrafts] = useState<MovementDraft[]>([]);
+  const [draftError, setDraftError] = useState<string | null>(null);
   // Na primeira vez o destaque é recontar; depois, seguir em frente.
   const recounted = attempts > 1;
-  const validReason = reason.trim().length >= 10;
+  // O movimento informado já é a explicação; o texto passa a ser complemento.
+  const reasonOptional = drafts.length > 0;
+  const validReason = reasonOptional || reason.trim().length >= 10;
 
   useEffect(() => {
     if (!open) {
       setConfirming(false);
       setReason("");
+      setDrafts([]);
+      setDraftError(null);
     }
   }, [open]);
 
+  function confirm() {
+    if (!closedPeriod) return onConfirm(reason.trim(), []);
+    const read = readMovementDrafts(drafts, closedPeriod);
+    if (read.ok) onConfirm(reason.trim(), read.movements);
+    else setDraftError(read.error);
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !submitting && onCancel()}>
-      <DialogContent className="border-destructive/70 sm:max-w-md">
+      <DialogContent className="max-h-[95dvh] overflow-y-auto border-destructive/70 sm:max-w-md">
         <DialogHeader>
           <div className="mb-1 flex size-11 items-center justify-center rounded-full bg-destructive/15 text-destructive">
             <AlertTriangle className="size-6" aria-hidden />
@@ -71,12 +94,25 @@ export function DivergenceRecountDialog({
           </p>
         </div>
 
+        {confirming && closedPeriod ? (
+          <OffShiftMovementsForm
+            drafts={drafts}
+            onChange={(next) => {
+              setDrafts(next);
+              setDraftError(null);
+            }}
+            period={closedPeriod}
+          />
+        ) : null}
+
         {confirming ? (
           <div className="space-y-2">
-            <Label htmlFor="divergence-reason">Justificativa obrigatória</Label>
+            <Label htmlFor="divergence-reason">
+              {reasonOptional ? "Mais alguma explicação? (opcional)" : "Justificativa obrigatória"}
+            </Label>
             <Textarea
               id="divergence-reason"
-              autoFocus
+              autoFocus={!closedPeriod}
               maxLength={350}
               rows={4}
               value={reason}
@@ -86,8 +122,14 @@ export function DivergenceRecountDialog({
             <p
               className={validReason ? "text-xs text-muted-foreground" : "text-xs text-destructive"}
             >
-              Mínimo de 10 caracteres · {reason.trim().length}/350
+              {reasonOptional ? "" : "Mínimo de 10 caracteres · "}
+              {reason.trim().length}/350
             </p>
+            {draftError ? (
+              <p role="alert" className="text-sm font-semibold text-destructive">
+                {draftError}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -101,11 +143,7 @@ export function DivergenceRecountDialog({
             <RefreshCw /> Recontar o dinheiro
           </Button>
           {confirming ? (
-            <Button
-              type="button"
-              disabled={!validReason || submitting}
-              onClick={() => onConfirm(reason.trim())}
-            >
+            <Button type="button" disabled={!validReason || submitting} onClick={confirm}>
               Confirmar contagem
             </Button>
           ) : (

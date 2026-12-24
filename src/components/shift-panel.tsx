@@ -21,6 +21,7 @@ import { DivergenceRecountDialog } from "@/components/divergence-recount-dialog"
 import { CashLimitBanner } from "@/components/cash-limit-banner";
 import { ShiftReminderBanner } from "@/components/shift-reminder-banner";
 
+import type { MovementWithFile } from "@/components/off-shift-movements-form";
 import { TransactionDialog, type TransactionDialogType } from "@/components/transaction-dialog";
 import { TransactionChangeRequestDialog } from "@/components/transaction-change-request-dialog";
 import { WithdrawalDialog } from "@/components/withdrawal-dialog";
@@ -36,6 +37,8 @@ import {
 } from "@/lib/cash-operations.functions";
 import { computeRunningCash, isOverLimit } from "@/lib/running-cash";
 import { autoInvestigateShift } from "@/lib/shift-investigation.functions";
+import { divergenceNote, manausDay } from "@/lib/off-shift-movements";
+import { uploadReceipt } from "@/lib/transactions";
 import { closingPendencies } from "@/lib/closing-checklist";
 
 import { getReceiptUrl } from "@/lib/transactions";
@@ -234,14 +237,22 @@ export function ShiftPanel({ userId, unitId }: Props) {
   });
 
   const handoverMutation = useMutation({
-    mutationFn: async (payload: { quantities: CashQuantities; total: number; notes: string }) => {
+    mutationFn: async (payload: CountPayload & { movements?: MovementWithFile[] }) => {
       if (!pendingShift) throw new Error("Nenhum turno pendente de repasse.");
+
+      const movements = await Promise.all(
+        (payload.movements ?? []).map(async ({ movement, file }) => ({
+          ...movement,
+          photo_url: file ? await uploadReceipt(file, pendingShift.unit_id, pendingShift.id) : null,
+        })),
+      );
 
       const result = await receiveHandoverCompatibility({
         data: {
           pendingShiftId: pendingShift.id,
           quantities: payload.quantities,
           notes: payload.notes,
+          movements,
         },
       });
       return {
@@ -313,17 +324,17 @@ export function ShiftPanel({ userId, unitId }: Props) {
     }
   }
 
-  function confirmDivergence(reason: string) {
+  function confirmDivergence(reason: string, movements: MovementWithFile[]) {
     if (!pendingDivergence) return;
     const { mode, payload, attempts: attemptCount } = pendingDivergence;
-    const auditNote = [
-      `DIVERGÊNCIA CONFIRMADA APÓS ${attemptCount} TENTATIVA(S). Justificativa: ${reason}`,
-      payload.notes.trim() ? `Observação da contagem: ${payload.notes.trim()}` : "",
-    ]
-      .filter(Boolean)
-      .join(" | ")
-      .slice(0, 500);
-    persistCount(mode, { ...payload, notes: auditNote });
+    const notes = divergenceNote({
+      attempts: attemptCount,
+      reason,
+      movements: movements.map((m) => m.movement),
+      countNotes: payload.notes,
+    });
+    if (mode === "handover") handoverMutation.mutate({ ...payload, notes, movements });
+    else persistCount(mode, { ...payload, notes });
   }
 
   async function openReceipt(path: string) {
@@ -675,6 +686,11 @@ export function ShiftPanel({ userId, unitId }: Props) {
       <DivergenceRecountDialog
         open={Boolean(pendingDivergence)}
         attempts={pendingDivergence?.attempts ?? 0}
+        closedPeriod={
+          pendingDivergence?.mode === "handover" && pendingShift?.closed_at
+            ? { from: manausDay(pendingShift.closed_at), to: manausDay(Date.now()) }
+            : null
+        }
         submitting={openMutation.isPending || closeMutation.isPending || handoverMutation.isPending}
         onRecount={() => {
           if (!pendingDivergence) return;

@@ -1,10 +1,11 @@
 import { deservesInvestigation, type InvestigationFacts } from "@/lib/shift-investigation";
 
-export type PendingKind = "diagnoses" | "requests" | "users" | "withdrawals" | "pix";
+export type PendingKind = "diagnoses" | "movements" | "requests" | "users" | "withdrawals" | "pix";
 
 /** Ordem da fila: o que costuma ser pouco vem antes, para o Pix não esconder. */
 export const PENDING_KINDS: { kind: PendingKind; label: string }[] = [
   { kind: "diagnoses", label: "Diagnósticos da IA para revisar" },
+  { kind: "movements", label: "Dinheiro com o caixa fechado" },
   { kind: "requests", label: "Edição e exclusão" },
   { kind: "users", label: "Cadastros novos" },
   { kind: "withdrawals", label: "Retiradas de sócio" },

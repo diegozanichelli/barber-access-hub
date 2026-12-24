@@ -8,6 +8,7 @@ import {
   type ChangeRequestRecord,
   type ChangeRequestsResult,
 } from "@/lib/change-requests.functions";
+import { movementsClient, type OffShiftMovementRow } from "@/lib/off-shift-movements-database";
 import type { PendingCounts } from "@/lib/pending-work";
 
 // O selo da aba e as listas usam as mesmas consultas (mesma queryKey), para o
@@ -89,9 +90,59 @@ export function usePendingWithdrawals() {
   });
 }
 
+export type PendingMovement = OffShiftMovementRow & {
+  /** Diferença do repasse em que o movimento foi informado; nula se não há como saber. */
+  difference: number | null;
+  /** Tudo que foi informado naquele repasse e não foi recusado, inclusive o já aprovado. */
+  reported: OffShiftMovementRow[];
+};
+
+export function usePendingMovements() {
+  return useQuery({
+    queryKey: ["pending-movements"],
+    refetchInterval: 60_000,
+    queryFn: async (): Promise<PendingMovement[]> => {
+      const table = () => movementsClient(supabase).from("off_shift_movements").select("*");
+      const { data: pending, error } = await table()
+        .eq("status", "pending")
+        .order("created_at", { ascending: true });
+      // Tabela ainda não criada: não há o que decidir, e o resto da fila segue.
+      if (error?.code === "PGRST205" || error?.code === "42P01") return [];
+      if (error) throw error;
+      if (!pending?.length) return [];
+
+      const ids = [...new Set(pending.map((m) => m.shift_id))];
+      const [all, shifts, counts] = await Promise.all([
+        table().in("shift_id", ids).neq("status", "rejected"),
+        supabase.from("shifts").select("id, closing_total").in("id", ids),
+        supabase
+          .from("cash_counts")
+          .select("shift_id, total_calculated")
+          .eq("count_type", "handover")
+          .in("shift_id", ids),
+      ]);
+      const failed = all.error ?? shifts.error ?? counts.error;
+      if (failed) throw failed;
+      return pending.map((m) => {
+        const closing = shifts.data?.find((s) => s.id === m.shift_id)?.closing_total;
+        const counted = counts.data?.find((c) => c.shift_id === m.shift_id)?.total_calculated;
+        return {
+          ...m,
+          difference:
+            closing === null || closing === undefined || counted === undefined
+              ? null
+              : Math.round((Number(counted) - Number(closing)) * 100) / 100,
+          reported: (all.data ?? []).filter((other) => other.shift_id === m.shift_id),
+        };
+      });
+    },
+  });
+}
+
 export function usePendingCounts(): { counts: PendingCounts; failed: boolean } {
   const diagnoses = useDiagnosesToReview();
   const pix = usePendingPix();
+  const movements = usePendingMovements();
   const requests = useChangeRequests();
   const users = usePendingUsers();
   const withdrawals = usePendingWithdrawals();
@@ -99,10 +150,13 @@ export function usePendingCounts(): { counts: PendingCounts; failed: boolean } {
     counts: {
       diagnoses: diagnoses.data?.length ?? null,
       pix: pix.data?.length ?? null,
+      movements: movements.data?.length ?? null,
       requests: requests.data?.requests.filter((r) => r.status === "pending").length ?? null,
       users: users.data?.length ?? null,
       withdrawals: withdrawals.data?.length ?? null,
     },
-    failed: [diagnoses, pix, requests, users, withdrawals].some((query) => query.isError),
+    failed: [diagnoses, movements, pix, requests, users, withdrawals].some(
+      (query) => query.isError,
+    ),
   };
 }
