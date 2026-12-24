@@ -29,6 +29,9 @@ import { hojeManaus, intervaloManausUtc } from "@/lib/ponte-caixa";
 import { formatShiftDuration, isLongShift, shiftDurationMs } from "@/lib/shift-duration";
 import { friendlyError } from "@/lib/errors";
 import { splitExpenseDescription } from "@/lib/expense-categories";
+import { auditCashSummary } from "@/lib/audit-cash-summary";
+import { editSangria } from "@/lib/sangria-edit.functions";
+import { useSessionProfile } from "@/hooks/use-session-profile";
 import { archiveEmptyOpening, correctOpeningOnServer } from "@/lib/opening-admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorReferences, type ShiftRow, type TransactionRow } from "@/hooks/use-auditor-data";
@@ -57,6 +60,22 @@ type PaymentFilter = (typeof PAYMENT_METHODS)[number] | typeof ALL;
 
 export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
   const queryClient = useQueryClient();
+  const { data: sessionProfile } = useSessionProfile();
+  const editSangriaOnServer = useServerFn(editSangria);
+  const [editingSangria, setEditingSangria] = useState<TransactionRow | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const editMutation = useMutation({
+    mutationFn: editSangriaOnServer,
+    onSuccess: async () => {
+      await Promise.all(["audit-transactions", "auditor-data", "shift-transactions", "audit-shift-feed", "audit-shift-feed-transactions", "transaction-change-requests", "partner-balances", "dre"].map(
+        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
+      ));
+      setEditingSangria(null);
+      toast.success("Sangria corrigida", { description: "O valor anterior e o motivo ficaram registrados na auditoria." });
+    },
+    onError: (error) => toast.error("Erro ao editar sangria", { description: friendlyError(error) }),
+  });
   const archiveEmptyOpeningOnServer = useServerFn(archiveEmptyOpening);
   const correctOpeningCompatibility = useServerFn(correctOpeningOnServer);
   const { data: references } = useAuditorReferences();
@@ -466,6 +485,13 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
           ) : null}
           {!isReversal && !wasReversed ? (
             <div className="mt-2 flex flex-wrap gap-2">
+              {safeDrop && sessionProfile?.role === "auditor" ? (
+                <Button size="sm" variant="secondary" onClick={() => {
+                  setEditingSangria(t);
+                  setEditAmount(Number(t.amount).toFixed(2));
+                  setEditReason("");
+                }}>Editar sangria</Button>
+              ) : null}
               <Button size="sm" variant="secondary" onClick={() => setPendingReversal(t)}>
                 <Undo2 className="size-4" /> Estornar erro
               </Button>
@@ -682,26 +708,7 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
         ) : (
           <div className="mt-4 space-y-4">
             {shiftBlocks.map(({ shift, transactions }) => {
-              const cashIncomeTotal = transactions
-                .filter((t) => t.transaction_type === "income" && t.payment_method === "Dinheiro")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              const nonCashIncomeTotal = transactions
-                .filter((t) => t.transaction_type === "income" && t.payment_method !== "Dinheiro")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              // O troco em dinheiro já está embutido na venda (lançada pelo valor
-              // real), então não é uma saída de caixa. O troco devolvido via Pix
-              // deixa a sobra em espécie na gaveta.
-              const expenseTotal = transactions
-                .filter((t) => t.transaction_type !== "income" && t.category !== "Troco")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              const pixChangeTotal = transactions
-                .filter(
-                  (t) =>
-                    t.transaction_type !== "income" &&
-                    t.category === "Troco" &&
-                    t.payment_method === "Pix",
-                )
-                .reduce((sum, t) => sum + Number(t.amount), 0);
+              const { cashIncomeTotal, nonCashIncomeTotal, expenseTotal, pixChangeTotal } = auditCashSummary(transactions);
               const openingTotal = Number(shift.actual_opening_total ?? 0);
               const cashTotal = openingTotal + cashIncomeTotal + pixChangeTotal - expenseTotal;
               const isOpen = shift.status === "open";
@@ -819,6 +826,25 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
         </div>
       </div>
 
+      <Dialog open={Boolean(editingSangria)} onOpenChange={(open) => {
+        if (!open && !editMutation.isPending) setEditingSangria(null);
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar sangria</DialogTitle>
+            <DialogDescription>Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física de fechamento não será alterada.</DialogDescription>
+          </DialogHeader>
+          <p>Valor atual: {formatBRL(editingSangria?.amount ?? 0)}</p>
+          <Input aria-label="Novo valor da sangria" type="number" min="0.01" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} disabled={editMutation.isPending} />
+          <Textarea aria-label="Motivo da edição da sangria" placeholder="Informe o motivo da correção" value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={editMutation.isPending} />
+          <DialogFooter>
+            <Button variant="secondary" disabled={editMutation.isPending} onClick={() => setEditingSangria(null)}>Cancelar</Button>
+            <Button disabled={editMutation.isPending || !Number.isFinite(Number(editAmount)) || Number(editAmount) <= 0 || editReason.trim().length < 5} onClick={() => {
+              if (editingSangria) editMutation.mutate({ data: { transactionId: editingSangria.id, amount: Number(editAmount), reason: editReason.trim() } });
+            }}>{editMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}Salvar correção</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(pendingReversal)}
         onOpenChange={(open) => {
