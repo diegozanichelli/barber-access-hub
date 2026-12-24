@@ -30,7 +30,7 @@ import { formatShiftDuration, isLongShift, shiftDurationMs } from "@/lib/shift-d
 import { friendlyError } from "@/lib/errors";
 import { splitExpenseDescription } from "@/lib/expense-categories";
 import { auditCashSummary } from "@/lib/audit-cash-summary";
-import { editSangria } from "@/lib/sangria-edit.functions";
+import { editSangria, relaunchSangria } from "@/lib/sangria-edit.functions";
 import { useSessionProfile } from "@/hooks/use-session-profile";
 import { archiveEmptyOpening, correctOpeningOnServer } from "@/lib/opening-admin.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -76,6 +76,20 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
     },
     onError: (error) => toast.error("Erro ao editar sangria", { description: friendlyError(error) }),
   });
+  const relaunchSangriaOnServer = useServerFn(relaunchSangria);
+  const [relaunching, setRelaunching] = useState(false);
+  const relaunchMutation = useMutation({
+    mutationFn: relaunchSangriaOnServer,
+    onSuccess: async () => {
+      await Promise.all(["audit-transactions", "auditor-data", "shift-transactions", "audit-shift-feed", "audit-shift-feed-transactions", "partner-balances", "dre"].map(
+        (key) => queryClient.invalidateQueries({ queryKey: [key] }),
+      ));
+      setEditingSangria(null);
+      toast.success("Sangria relançada", { description: "O valor correto entrou no turno. A original e o estorno continuam no histórico." });
+    },
+    onError: (error) => toast.error("Erro ao relançar sangria", { description: friendlyError(error) }),
+  });
+  const sangriaSaving = editMutation.isPending || relaunchMutation.isPending;
   const archiveEmptyOpeningOnServer = useServerFn(archiveEmptyOpening);
   const correctOpeningCompatibility = useServerFn(correctOpeningOnServer);
   const { data: references } = useAuditorReferences();
@@ -483,10 +497,21 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
           {!t.photo_url && receiptRequired ? (
             <p className="mt-1 text-xs font-semibold text-destructive">Sem comprovante</p>
           ) : null}
+          {safeDrop && wasReversed && !isReversal && sessionProfile?.role === "auditor" ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => {
+                setRelaunching(true);
+                setEditingSangria(t);
+                setEditAmount("");
+                setEditReason("");
+              }}>Relançar com valor correto</Button>
+            </div>
+          ) : null}
           {!isReversal && !wasReversed ? (
             <div className="mt-2 flex flex-wrap gap-2">
               {safeDrop && sessionProfile?.role === "auditor" ? (
                 <Button size="sm" variant="secondary" onClick={() => {
+                  setRelaunching(false);
                   setEditingSangria(t);
                   setEditAmount(Number(t.amount).toFixed(2));
                   setEditReason("");
@@ -827,21 +852,28 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
       </div>
 
       <Dialog open={Boolean(editingSangria)} onOpenChange={(open) => {
-        if (!open && !editMutation.isPending) setEditingSangria(null);
+        if (!open && !sangriaSaving) setEditingSangria(null);
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Editar sangria</DialogTitle>
-            <DialogDescription>Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física de fechamento não será alterada.</DialogDescription>
+            <DialogTitle>{relaunching ? "Relançar sangria" : "Editar sangria"}</DialogTitle>
+            <DialogDescription>
+              {relaunching
+                ? "Esta sangria foi estornada. Informe o valor correto para lançar uma nova sangria no mesmo turno, com o mesmo comprovante. A original e o estorno continuam no histórico, e a contagem física de fechamento não será alterada."
+                : "Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física de fechamento não será alterada."}
+            </DialogDescription>
           </DialogHeader>
-          <p>Valor atual: {formatBRL(editingSangria?.amount ?? 0)}</p>
-          <Input aria-label="Novo valor da sangria" type="number" min="0.01" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} disabled={editMutation.isPending} />
-          <Textarea aria-label="Motivo da edição da sangria" placeholder="Informe o motivo da correção" value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={editMutation.isPending} />
+          <p>{relaunching ? "Valor estornado" : "Valor atual"}: {formatBRL(editingSangria?.amount ?? 0)}</p>
+          <Input aria-label="Novo valor da sangria" type="number" min="0.01" step="0.01" placeholder="Valor correto" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} disabled={sangriaSaving} />
+          <Textarea aria-label="Motivo da edição da sangria" placeholder="Informe o motivo da correção" value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={sangriaSaving} />
           <DialogFooter>
-            <Button variant="secondary" disabled={editMutation.isPending} onClick={() => setEditingSangria(null)}>Cancelar</Button>
-            <Button disabled={editMutation.isPending || !Number.isFinite(Number(editAmount)) || Number(editAmount) <= 0 || editReason.trim().length < 5} onClick={() => {
-              if (editingSangria) editMutation.mutate({ data: { transactionId: editingSangria.id, amount: Number(editAmount), reason: editReason.trim() } });
-            }}>{editMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}Salvar correção</Button>
+            <Button variant="secondary" disabled={sangriaSaving} onClick={() => setEditingSangria(null)}>Cancelar</Button>
+            <Button disabled={sangriaSaving || !Number.isFinite(Number(editAmount)) || Number(editAmount) <= 0 || editReason.trim().length < 5} onClick={() => {
+              if (!editingSangria) return;
+              const data = { transactionId: editingSangria.id, amount: Number(editAmount), reason: editReason.trim() };
+              if (relaunching) relaunchMutation.mutate({ data });
+              else editMutation.mutate({ data });
+            }}>{sangriaSaving ? <Loader2 className="size-4 animate-spin" /> : null}{relaunching ? "Lançar sangria" : "Salvar correção"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
