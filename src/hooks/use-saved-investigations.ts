@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { SHIFT_VERDICTS_KEY } from "@/hooks/use-shift-verdicts";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 import { diagnosesToReview } from "@/lib/pending-work";
 import type { InvestigationFacts, InvestigationReport } from "@/lib/shift-investigation";
 import { catchUpInvestigations } from "@/lib/shift-investigation.functions";
@@ -69,23 +70,25 @@ export function useDiagnosesToReview() {
     queryKey: [SAVED_INVESTIGATIONS_KEY, "all"],
     refetchInterval: 60_000,
     queryFn: async () => {
-      const { data, error } = await investigationTable(supabase)
-        .select(COLUMNS)
-        .eq("status", "done")
-        .order("completed_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map(toSaved);
+      const rows = await fetchAllPages<Row>((from, to) =>
+        investigationTable(supabase)
+          .select(COLUMNS)
+          .eq("status", "done")
+          .order("completed_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
+      return rows.map(toSaved);
     },
   });
   const reviewed = useQuery({
     queryKey: [SHIFT_VERDICTS_KEY, "reviewed"],
     refetchInterval: 60_000,
     queryFn: async () => {
-      const { data, error } = await verdictsTable(supabase)
-        .select("shift_id")
-        .order("decided_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map((row) => row.shift_id);
+      const rows = await fetchAllPages<{ shift_id: string }>((from, to) =>
+        verdictsTable(supabase).select("shift_id").order("shift_id").range(from, to),
+      );
+      return rows.map((row) => row.shift_id);
     },
   });
   return {
