@@ -29,6 +29,9 @@ import { hojeManaus, intervaloManausUtc } from "@/lib/ponte-caixa";
 import { formatShiftDuration, isLongShift, shiftDurationMs } from "@/lib/shift-duration";
 import { friendlyError } from "@/lib/errors";
 import { splitExpenseDescription } from "@/lib/expense-categories";
+import { auditCashSummary } from "@/lib/audit-cash-summary";
+import { editSangria, relaunchSangria } from "@/lib/sangria-edit.functions";
+import { useSessionProfile } from "@/hooks/use-session-profile";
 import { archiveEmptyOpening, correctOpeningOnServer } from "@/lib/opening-admin.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuditorReferences, type ShiftRow, type TransactionRow } from "@/hooks/use-auditor-data";
@@ -57,6 +60,60 @@ type PaymentFilter = (typeof PAYMENT_METHODS)[number] | typeof ALL;
 
 export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
   const queryClient = useQueryClient();
+  const { data: sessionProfile } = useSessionProfile();
+  const editSangriaOnServer = useServerFn(editSangria);
+  const [editingSangria, setEditingSangria] = useState<TransactionRow | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const editMutation = useMutation({
+    mutationFn: editSangriaOnServer,
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          "audit-transactions",
+          "auditor-data",
+          "shift-transactions",
+          "audit-shift-feed",
+          "audit-shift-feed-transactions",
+          "transaction-change-requests",
+          "partner-balances",
+          "dre",
+        ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      );
+      setEditingSangria(null);
+      toast.success("Sangria corrigida", {
+        description: "O valor anterior e o motivo ficaram registrados na auditoria.",
+      });
+    },
+    onError: (error) =>
+      toast.error("Erro ao editar sangria", { description: friendlyError(error) }),
+  });
+  const relaunchSangriaOnServer = useServerFn(relaunchSangria);
+  const [relaunching, setRelaunching] = useState(false);
+  const relaunchMutation = useMutation({
+    mutationFn: relaunchSangriaOnServer,
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          "audit-transactions",
+          "auditor-data",
+          "shift-transactions",
+          "audit-shift-feed",
+          "audit-shift-feed-transactions",
+          "partner-balances",
+          "dre",
+        ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      );
+      setEditingSangria(null);
+      toast.success("Sangria relançada", {
+        description:
+          "O valor correto entrou no turno. A original e o estorno continuam no histórico.",
+      });
+    },
+    onError: (error) =>
+      toast.error("Erro ao relançar sangria", { description: friendlyError(error) }),
+  });
+  const sangriaSaving = editMutation.isPending || relaunchMutation.isPending;
   const archiveEmptyOpeningOnServer = useServerFn(archiveEmptyOpening);
   const correctOpeningCompatibility = useServerFn(correctOpeningOnServer);
   const { data: references } = useAuditorReferences();
@@ -464,8 +521,38 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
           {!t.photo_url && receiptRequired ? (
             <p className="mt-1 text-xs font-semibold text-destructive">Sem comprovante</p>
           ) : null}
+          {safeDrop && wasReversed && !isReversal && sessionProfile?.role === "auditor" ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setRelaunching(true);
+                  setEditingSangria(t);
+                  setEditAmount("");
+                  setEditReason("");
+                }}
+              >
+                Relançar com valor correto
+              </Button>
+            </div>
+          ) : null}
           {!isReversal && !wasReversed ? (
             <div className="mt-2 flex flex-wrap gap-2">
+              {safeDrop && sessionProfile?.role === "auditor" ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setRelaunching(false);
+                    setEditingSangria(t);
+                    setEditAmount(Number(t.amount).toFixed(2));
+                    setEditReason("");
+                  }}
+                >
+                  Editar sangria
+                </Button>
+              ) : null}
               <Button size="sm" variant="secondary" onClick={() => setPendingReversal(t)}>
                 <Undo2 className="size-4" /> Estornar erro
               </Button>
@@ -682,26 +769,8 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
         ) : (
           <div className="mt-4 space-y-4">
             {shiftBlocks.map(({ shift, transactions }) => {
-              const cashIncomeTotal = transactions
-                .filter((t) => t.transaction_type === "income" && t.payment_method === "Dinheiro")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              const nonCashIncomeTotal = transactions
-                .filter((t) => t.transaction_type === "income" && t.payment_method !== "Dinheiro")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              // O troco em dinheiro já está embutido na venda (lançada pelo valor
-              // real), então não é uma saída de caixa. O troco devolvido via Pix
-              // deixa a sobra em espécie na gaveta.
-              const expenseTotal = transactions
-                .filter((t) => t.transaction_type !== "income" && t.category !== "Troco")
-                .reduce((sum, t) => sum + Number(t.amount), 0);
-              const pixChangeTotal = transactions
-                .filter(
-                  (t) =>
-                    t.transaction_type !== "income" &&
-                    t.category === "Troco" &&
-                    t.payment_method === "Pix",
-                )
-                .reduce((sum, t) => sum + Number(t.amount), 0);
+              const { cashIncomeTotal, nonCashIncomeTotal, expenseTotal, pixChangeTotal } =
+                auditCashSummary(transactions);
               const openingTotal = Number(shift.actual_opening_total ?? 0);
               const cashTotal = openingTotal + cashIncomeTotal + pixChangeTotal - expenseTotal;
               const isOpen = shift.status === "open";
@@ -819,6 +888,74 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
         </div>
       </div>
 
+      <Dialog
+        open={Boolean(editingSangria)}
+        onOpenChange={(open) => {
+          if (!open && !sangriaSaving) setEditingSangria(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{relaunching ? "Relançar sangria" : "Editar sangria"}</DialogTitle>
+            <DialogDescription>
+              {relaunching
+                ? "Esta sangria foi estornada. Informe o valor correto para lançar uma nova sangria no mesmo turno, com o mesmo comprovante. A original e o estorno continuam no histórico, e a contagem física de fechamento não será alterada."
+                : "Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física de fechamento não será alterada."}
+            </DialogDescription>
+          </DialogHeader>
+          <p>
+            {relaunching ? "Valor estornado" : "Valor atual"}:{" "}
+            {formatBRL(editingSangria?.amount ?? 0)}
+          </p>
+          <Input
+            aria-label="Novo valor da sangria"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="Valor correto"
+            value={editAmount}
+            onChange={(e) => setEditAmount(e.target.value)}
+            disabled={sangriaSaving}
+          />
+          <Textarea
+            aria-label="Motivo da edição da sangria"
+            placeholder="Informe o motivo da correção"
+            value={editReason}
+            onChange={(e) => setEditReason(e.target.value)}
+            disabled={sangriaSaving}
+          />
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              disabled={sangriaSaving}
+              onClick={() => setEditingSangria(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              disabled={
+                sangriaSaving ||
+                !Number.isFinite(Number(editAmount)) ||
+                Number(editAmount) <= 0 ||
+                editReason.trim().length < 5
+              }
+              onClick={() => {
+                if (!editingSangria) return;
+                const data = {
+                  transactionId: editingSangria.id,
+                  amount: Number(editAmount),
+                  reason: editReason.trim(),
+                };
+                if (relaunching) relaunchMutation.mutate({ data });
+                else editMutation.mutate({ data });
+              }}
+            >
+              {sangriaSaving ? <Loader2 className="size-4 animate-spin" /> : null}
+              {relaunching ? "Lançar sangria" : "Salvar correção"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(pendingReversal)}
         onOpenChange={(open) => {

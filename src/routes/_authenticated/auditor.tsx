@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useWebMCP } from "use-webmcp-tool";
 import { AuditFeed } from "@/components/audit-feed";
 import { CardReconciliation } from "@/components/card-reconciliation";
 import { CountAttempts } from "@/components/count-attempts";
@@ -18,8 +19,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useInvestigationCatchUp } from "@/hooks/use-saved-investigations";
 import { usePendingCounts } from "@/hooks/use-pending-work";
 import { useSessionProfile } from "@/hooks/use-session-profile";
-import { pendingBadge, pendingTotal } from "@/lib/pending-work";
+import { PENDING_KINDS, pendingBadge, pendingTotal } from "@/lib/pending-work";
 import { requireDashboardRole } from "@/lib/route-guards";
+import { runWebMCPTool } from "@/lib/webmcp-telemetry";
 
 export const Route = createFileRoute("/_authenticated/auditor")({
   beforeLoad: () => requireDashboardRole("auditor"),
@@ -68,6 +70,50 @@ function AuditorDashboard() {
     setMovement("history");
     setSection("movement");
   }
+
+  function showSection(value: unknown) {
+    const target = SECTIONS.find((item) => item.value === value);
+    if (!target) {
+      throw new Error("Seção desconhecida; use today, pending, movement, finance ou records.");
+    }
+    setSection(target.value);
+    return target.label;
+  }
+
+  // Ferramentas para o assistente do navegador: só leem ou trocam a aba visível.
+  useWebMCP({
+    name: "get_pending_counts",
+    description:
+      "Lê quantas pendências o Auditor tem em cada fila (diagnósticos da IA, edições, cadastros, retiradas e Pix), como no selo da aba Pendências.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    execute: () =>
+      runWebMCPTool("get_pending_counts", () =>
+        PENDING_KINDS.map(
+          ({ kind, label }) => `${label}: ${counts[kind] ?? "ainda carregando"}`,
+        ).join("\n"),
+      ),
+  });
+
+  useWebMCP({
+    name: "show_auditor_section",
+    description:
+      "Troca a aba aberta no painel do Auditor: today (Hoje), pending (Pendências), movement (Movimento), finance (Financeiro) ou records (Cadastros).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        section: {
+          type: "string",
+          enum: ["today", "pending", "movement", "finance", "records"],
+          description: "Aba a abrir.",
+        },
+      },
+      required: ["section"],
+      additionalProperties: false,
+    },
+    execute: ({ section: target }: { section: unknown }) =>
+      runWebMCPTool("show_auditor_section", () => `Aba ${showSection(target)} aberta.`),
+  });
 
   return (
     <DashboardShell
