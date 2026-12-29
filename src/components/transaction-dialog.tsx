@@ -334,6 +334,9 @@ export function TransactionDialog({ type, onOpenChange, shiftId, unitId, userId 
         { description: formatBRL(value) },
       );
       void queryClient.invalidateQueries({ queryKey: ["shift-transactions", shiftId] });
+      if (isSafeDrop) {
+        void queryClient.invalidateQueries({ queryKey: ["unit-safe-balance", unitId] });
+      }
       void queryClient.invalidateQueries({ queryKey: ["auditor-data"] });
       reset();
       onOpenChange(false);
