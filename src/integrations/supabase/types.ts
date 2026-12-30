@@ -961,6 +961,10 @@ export type Database = {
         }
         Returns: Json
       }
+      relaunch_safe_drop: {
+        Args: { _amount: number; _reason: string; _transaction_id: string }
+        Returns: string
+      }
       request_transaction_change: {
         Args: {
           _action: string

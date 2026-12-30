@@ -75,6 +75,7 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
           "shift-transactions",
           "audit-shift-feed",
           "audit-shift-feed-transactions",
+          "audit-shift-history",
           "transaction-change-requests",
           "partner-balances",
           "dre",
@@ -100,6 +101,7 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
           "shift-transactions",
           "audit-shift-feed",
           "audit-shift-feed-transactions",
+          "audit-shift-history",
           "partner-balances",
           "dre",
         ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
@@ -162,6 +164,8 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
         queryClient.invalidateQueries({ queryKey: ["auditor-data"] }),
         queryClient.invalidateQueries({ queryKey: ["shift-transactions"] }),
         queryClient.invalidateQueries({ queryKey: ["audit-shift-feed"] }),
+        queryClient.invalidateQueries({ queryKey: ["audit-shift-feed-transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["audit-shift-history"] }),
       ]);
       toast.success("Lançamento estornado", {
         description:
@@ -899,8 +903,8 @@ export function AuditFeed({ selectedUnitId }: { selectedUnitId?: string }) {
             <DialogTitle>{relaunching ? "Relançar sangria" : "Editar sangria"}</DialogTitle>
             <DialogDescription>
               {relaunching
-                ? "Esta sangria foi estornada. Informe o valor correto para lançar uma nova sangria no mesmo turno, com o mesmo comprovante. A original e o estorno continuam no histórico, e a contagem física de fechamento não será alterada."
-                : "Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física de fechamento não será alterada."}
+                ? "Esta sangria foi estornada. Informe o valor correto para lançar uma nova sangria no mesmo turno, com o mesmo comprovante. A original e o estorno continuam no histórico, e a contagem física não muda. Se o turno já fechou, o valor esperado e a diferença serão recalculados."
+                : "Corrija o valor sem estornar. O valor anterior e o motivo serão preservados. A contagem física não muda. Se o turno já fechou, o valor esperado e a diferença serão recalculados."}
             </DialogDescription>
           </DialogHeader>
           <p>

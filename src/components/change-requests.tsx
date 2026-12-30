@@ -27,6 +27,7 @@ export function ChangeRequests() {
         client.invalidateQueries({ queryKey: ["transaction-change-requests"] }),
         client.invalidateQueries({ queryKey: ["audit-transactions"] }),
         client.invalidateQueries({ queryKey: ["auditor-data"] }),
+        client.invalidateQueries({ queryKey: ["audit-shift-history"] }),
       ]);
       toast.success("Solicitação processada");
       setBusyId(undefined);
