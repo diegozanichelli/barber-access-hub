@@ -20,6 +20,7 @@ import { Route as AuthenticatedAuditorRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedSocioRouteImport } from './routes/_authenticated/socio'
 import { Route as AuthenticatedSupervisorRouteImport } from './routes/_authenticated/supervisor'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
+import { Route as ApiPublicTurnosAbertosRouteImport } from './routes/api/public/turnos-abertos'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   path: '/.lovable/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicTurnosAbertosRoute = ApiPublicTurnosAbertosRouteImport.update({
+  id: '/api/public/turnos-abertos',
+  path: '/api/public/turnos-abertos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/socio': typeof AuthenticatedSocioRoute
   '/supervisor': typeof AuthenticatedSupervisorRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/turnos-abertos': typeof ApiPublicTurnosAbertosRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/socio': typeof AuthenticatedSocioRoute
   '/supervisor': typeof AuthenticatedSupervisorRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/turnos-abertos': typeof ApiPublicTurnosAbertosRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/_authenticated/socio': typeof AuthenticatedSocioRoute
   '/_authenticated/supervisor': typeof AuthenticatedSupervisorRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/public/turnos-abertos': typeof ApiPublicTurnosAbertosRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -128,6 +137,7 @@ export interface FileRouteTypes {
     | '/socio'
     | '/supervisor'
     | '/.lovable/oauth/consent'
+    | '/api/public/turnos-abertos'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -140,6 +150,7 @@ export interface FileRouteTypes {
     | '/socio'
     | '/supervisor'
     | '/.lovable/oauth/consent'
+    | '/api/public/turnos-abertos'
   id:
     | '__root__'
     | '/'
@@ -153,6 +164,7 @@ export interface FileRouteTypes {
     | '/_authenticated/socio'
     | '/_authenticated/supervisor'
     | '/.lovable/oauth/consent'
+    | '/api/public/turnos-abertos'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   PendenteRoute: typeof PendenteRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiPublicTurnosAbertosRoute: typeof ApiPublicTurnosAbertosRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -244,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotlovableOauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/turnos-abertos': {
+      id: '/api/public/turnos-abertos'
+      path: '/api/public/turnos-abertos'
+      fullPath: '/api/public/turnos-abertos'
+      preLoaderRoute: typeof ApiPublicTurnosAbertosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -273,6 +293,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiPublicTurnosAbertosRoute: ApiPublicTurnosAbertosRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
