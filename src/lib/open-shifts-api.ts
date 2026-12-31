@@ -18,19 +18,17 @@ export type OpenShiftRow = {
   units: { name: string } | null;
 };
 
-/** Chave curta é tratada como não configurada, para não aceitar valor de teste. */
-const MIN_KEY_LENGTH = 32;
+/**
+ * SHA-256 da chave que o Rotinas Roots apresenta. A chave em si é aleatória
+ * (256 bits), nasce e fica no cofre do banco do Rotinas; daqui não dá para
+ * descobri-la. Trocar a chave lá exige trocar este valor e publicar.
+ */
+export const ROTINAS_KEY_SHA256 =
+  "c6580ace32ea2a97dc19faba4283499a8c84d609b8097c9b086e56d8d3ed2bde";
 
-async function digest(value: string): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-}
-
-/** Compara resumos de tamanho fixo, sem parar na primeira diferença. */
-async function sameKey(received: string, expected: string): Promise<boolean> {
-  const [a, b] = await Promise.all([digest(received), digest(expected)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a[i]! ^ b[i]!;
-  return diff === 0;
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function json(body: unknown, status = 200): Response {
@@ -39,13 +37,10 @@ function json(body: unknown, status = 200): Response {
 
 export async function handleOpenShifts(
   request: Request,
-  expectedKey: string | undefined,
   load: () => Promise<OpenShiftRow[]>,
+  keySha256: string = ROTINAS_KEY_SHA256,
 ): Promise<Response> {
-  if (!expectedKey || expectedKey.length < MIN_KEY_LENGTH) {
-    return json({ erro: "integração não configurada" }, 503);
-  }
-  if (!(await sameKey(request.headers.get("x-api-key") ?? "", expectedKey))) {
+  if ((await sha256Hex(request.headers.get("x-api-key") ?? "")) !== keySha256) {
     return json({ erro: "não autorizado" }, 401);
   }
   try {
